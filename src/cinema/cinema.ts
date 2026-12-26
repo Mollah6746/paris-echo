@@ -2,6 +2,7 @@ import { Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'thre
 import { CONFIG } from '../config';
 import { borner, lisser, melanger } from '../coeur/maths';
 import type { Pose } from '../course/trace';
+import { SOL } from '../monde/commun';
 import type { Piste } from '../monde/piste';
 
 type P3 = readonly [number, number, number];
@@ -37,11 +38,12 @@ export class Cinema {
   private planReplay = -1;
   private finPlan = 0;
 
-  constructor(private readonly camera: PerspectiveCamera, private readonly piste: Piste) {}
+  constructor(private readonly camera: PerspectiveCamera, public piste: Piste) {}
 
   private poser(auto: Object3D, position: P3, vise: P3, champ: number) {
     const c = this.camera;
     c.position.copy(auto.localToWorld(this.p.set(...position)));
+    c.position.y = Math.max(c.position.y, SOL.hauteur(c.position.x, c.position.z) + .3);
     c.up.set(0, 1, 0);
     c.lookAt(auto.localToWorld(this.v.set(...vise)));
     this.cadrer(champ);
@@ -55,8 +57,12 @@ export class Cinema {
 
   /** Lent tour de la voiture, derrière le titre. */
   accueil(auto: Object3D, t: number) {
-    const a = 2.5 + Math.sin(t * .13) * .75;
-    this.poser(auto, [Math.sin(a) * 6.2, 1.05 + .25 * Math.sin(t * .21), Math.cos(a) * 6.2], [0, .85, 0], 44);
+    // La voiture se tient en haut de l'image : le titre et les cartes occupent le bas.
+    const lieu = this.piste.definition.accueil, p = auto.position;
+    const a = lieu ? Math.PI + Math.atan2(lieu.vers[0] - p.x, lieu.vers[1] - p.z) - auto.rotation.y + .10 + Math.sin(t * .13) * .13 : 2.5 + Math.sin(t * .13) * .75, c = this.camera, bas = c.aspect > 1.2 ? (lieu ? .20 : .24) : .1;
+    this.poser(auto, [Math.sin(a) * 6.9, .66 + .1 * Math.sin(t * .21), Math.cos(a) * 6.9], [0, .78, 0], lieu ? 53 : 46);
+    c.projectionMatrix.elements[9] -= bas;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 
   intro(auto: Object3D, t: number) {
@@ -107,7 +113,8 @@ export class Cinema {
         c.position.copy(this.poste);
         c.up.set(0, 1, 0);
         // On vise entre la voiture et l'écho le plus proche, et on ouvre assez pour garder les deux
-        this.v.copy(auto.position).lerp(this.groupe, .42 * lisser(7, 24, d)).setY(.65);
+        this.v.copy(auto.position).lerp(this.groupe, .42 * lisser(7, 24, d));
+        this.v.y += .65;
         c.lookAt(this.v);
         this.cadrer(borner(2 * Math.atan((3.4 + .36 * this.etendue) / Math.max(d, 4)) * 57.3, 13, 66));
         return false;
@@ -118,7 +125,7 @@ export class Cinema {
     let d = 34, proche: Pose | null = null;
     for (const p of echos) { const e = Math.hypot(p.x - auto.position.x, p.z - auto.position.z); if (e < d) { d = e; proche = p; } }
     const vise = this.w.copy(auto.position);
-    if (proche) vise.set(proche.x, 0, proche.z);
+    if (proche) vise.set(proche.x, SOL.hauteur(proche.x, proche.z), proche.z);
     // Relatif à la voiture, pour ne pas traîner derrière elle
     vise.sub(auto.position);
     this.relatif.lerp(vise, this.planNeuf ? 1 : .06);
@@ -148,6 +155,7 @@ export class Cinema {
     this.finPlan = t + CONFIG.cinema.plan;
     if (!this.fixe) return;
     const d = distance + borner(vitesse * 1.75, 25, 120), n = this.planReplay / 2, cote = n % 2 ? 1 : -1;
-    this.piste.point(d, cote * (this.piste.demiLargeur - 1.3), this.poste).setY([.45, 2.6, 1.1][n % 3]);
+    this.piste.point(d, cote * (this.piste.demiLargeur - 1.3), this.poste);
+    this.poste.y = SOL.hauteur(this.poste.x, this.poste.z) + [.45, 2.6, 1.1][n % 3];
   }
 }

@@ -3,6 +3,7 @@ import {
   Mesh, NormalBlending, PlaneGeometry, ShaderMaterial, Vector3,
 } from 'three';
 import { CONFIG } from '../config';
+import { SOL, materiau } from '../monde/commun';
 import { bouffee } from '../rendu/textures';
 
 /** Fumée de pneus : grise et froide, éclairée par les néons près du sol. */
@@ -28,7 +29,7 @@ export class Fumee {
     this.geo.setAttribute('teinte', new InstancedBufferAttribute(this.teinte, 3).setUsage(DynamicDrawUsage));
     this.neon = new Color(neon);
     this.geo.instanceCount = this.n;
-    this.maillage = new Mesh(this.geo, new ShaderMaterial({
+    this.maillage = new Mesh(this.geo, materiau({
       transparent: true, depthWrite: false, blending: NormalBlending,
       uniforms: { t: { value: bouffee() } },
       vertexShader: /* glsl */ `
@@ -37,7 +38,7 @@ export class Fumee {
           a = etat.x; age = etat.y; neon = teinte;
           float c = cos(etat.z), s = sin(etat.z);
           vec2 p = mat2(c, s, -s, c) * position.xy;
-          q = position.xy + .5; haut = place.y + p.y * place.w;
+          q = position.xy + .5; haut = place.y - hauteur(place.xz) + p.y * place.w;
           vec4 m = viewMatrix * vec4(place.xyz, 1.);
           a *= smoothstep(.8, 3.2, -m.z);
           m.xy += p * place.w;
@@ -59,7 +60,7 @@ export class Fumee {
 
   emettre(p: Vector3, vx: number, vz: number, force: number, couleur: Color = this.neon) {
     const i = this.suivant = (this.suivant + 1) % this.n, r = Math.random;
-    this.pos.set([p.x + (r() - .5) * .3, .16 + r() * .12, p.z + (r() - .5) * .3, .5 + r() * .3], i * 4);
+    this.pos.set([p.x + (r() - .5) * .3, p.y + .14 + r() * .12, p.z + (r() - .5) * .3, .5 + r() * .3], i * 4);
     this.vit.set([vx + (r() - .5) * 2.2, .55 + r() * .9, vz + (r() - .5) * 2.2], i * 3);
     this.vie[i] = 0;
     this.duree[i] = .75 + r() * .65;
@@ -140,7 +141,9 @@ export class Traits {
       this.vie[i] = Math.max(0, this.vie[i] - dt * this.declin);
       this.vit[i * 3 + 1] -= this.gravite * dt;
       for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vit[i * 3 + k] * dt;
-      if (this.pos[i * 3 + 1] < .03) { this.pos[i * 3 + 1] = .03; this.vit[i * 3 + 1] *= -.45; }
+      if (this.vit[i * 3 + 1] > 0) continue;
+      const sol = SOL.hauteur(this.pos[i * 3], this.pos[i * 3 + 2]) + .03;
+      if (this.pos[i * 3 + 1] < sol) { this.pos[i * 3 + 1] = sol; this.vit[i * 3 + 1] *= -.45; }
     }
     this.maillage.visible = vivants > 0;
     if (vivants) for (const a of ['place', 'vitesse', 'vie']) this.geo.attributes[a].needsUpdate = true;
@@ -154,7 +157,7 @@ export class Traces {
   private readonly pos = new Float32Array(this.n * 12);
   private readonly date = new Float32Array(this.n * 8);
   private readonly geo = new BufferGeometry();
-  private readonly derniers: (null | { x: number; z: number; gx: number; gz: number; dx: number; dz: number })[] = [null, null, null, null];
+  private readonly derniers: (null | { x: number; y: number; z: number; gx: number; gz: number; dx: number; dz: number })[] = [null, null, null, null];
   private suivant = 0;
   private readonly mat: ShaderMaterial;
   temps = 0;
@@ -186,21 +189,21 @@ export class Traces {
   poser(roue: number, p: Vector3, actif: boolean, largeur = .09) {
     const d = this.derniers[roue];
     if (!actif) { this.derniers[roue] = null; return; }
-    if (!d) { this.derniers[roue] = { x: p.x, z: p.z, gx: 0, gz: 0, dx: 0, dz: 0 }; return; }
+    if (!d) { this.derniers[roue] = { x: p.x, y: p.y - .015, z: p.z, gx: 0, gz: 0, dx: 0, dz: 0 }; return; }
     const vx = p.x - d.x, vz = p.z - d.z, l = Math.hypot(vx, vz);
     if (l < .3) return;
     const nx = (vz / l) * largeur, nz = (-vx / l) * largeur;
     const g = { x: p.x + nx, z: p.z + nz }, e = { x: p.x - nx, z: p.z - nz };
     if (l < 4 && (d.gx || d.dx)) {
       const i = this.suivant = (this.suivant + 1) % this.n;
-      this.pos.set([d.gx, .015, d.gz, d.dx, .015, d.dz, g.x, .015, g.z, e.x, .015, e.z], i * 12);
+      this.pos.set([d.gx, d.y, d.gz, d.dx, d.y, d.dz, g.x, p.y - .015, g.z, e.x, p.y - .015, e.z], i * 12);
       const t = this.temps;
       this.date.set([t, -1, t, 1, t, -1, t, 1], i * 8);
       (this.geo.attributes.position as BufferAttribute).addUpdateRange(i * 12, 12);
       (this.geo.attributes.date as BufferAttribute).addUpdateRange(i * 8, 8);
       this.geo.attributes.position.needsUpdate = this.geo.attributes.date.needsUpdate = true;
     }
-    this.derniers[roue] = { x: p.x, z: p.z, gx: g.x, gz: g.z, dx: e.x, dz: e.z };
+    this.derniers[roue] = { x: p.x, y: p.y - .015, z: p.z, gx: g.x, gz: g.z, dx: e.x, dz: e.z };
   }
 
   mettreAJour(dt: number) {

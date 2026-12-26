@@ -1,5 +1,5 @@
 // Captures reproductibles et coût de chaque image :
-//   node outils/captures.mjs [--qualite=moyenne] [--mesure] [vue ...]
+//   node outils/captures.mjs [--qualite=moyenne] [--circuit=montmartre] [--mesure] [vue ...]     (m350 : en course à 350 m du départ)
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -21,6 +21,9 @@ const VUES = {
   'naissance4': { tour: 5, s: .4, hud: 1, prudent: 1 },
   'tour5': { tour: 5, s: 26, hud: 1, prudent: 1 },
   'frolement': { evenement: 'frolement', s: .22, hud: 1 },
+  'serie2': { evenement: 'frolement', serie: 2, s: .2, hud: 1 },
+  'serie4': { evenement: 'frolement', serie: 4, s: .2, hud: 1 },
+  'glissement': { evenement: 'glissement', s: .08, hud: 1 },
   'choc': { evenement: 'choc', s: .1, hud: 1 },
   'fin': { etape: 'resultats', s: 3, hud: 1 },
   // Scènes : étape, secondes écoulées dans l'étape
@@ -40,6 +43,8 @@ const VUES = {
 };
 const args = process.argv.slice(2), option = (n) => args.find((a) => a.startsWith(`--${n}`));
 const demandees = args.filter((a) => !a.startsWith('--'));
+for (const n of demandees) if (/^m\d+$/.test(n)) VUES[n] = { d: Number(n.slice(1)), v: 34, t: .9, auto: 1, hud: 1 };
+const circuit = option('circuit')?.split('=')[1];
 const vues = Object.entries(VUES).filter(([n]) => !demandees.length || demandees.includes(n));
 const qualite = option('qualite')?.split('=')[1] ?? 'moyenne';
 
@@ -57,7 +62,7 @@ try {
   page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) { echec ||= m.type() === 'error'; console.log(`[${m.type()}]`, m.text().slice(0, 1200)); } });
   page.on('pageerror', (e) => { echec = true; console.log('[exception]', e.message); });
   const t0 = Date.now();
-  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&auto&qualite=${qualite}`);
+  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&auto&qualite=${qualite}${circuit ? `&circuit=${circuit}` : ''}`);
   await page.waitForFunction('window.jeu', { timeout: 30000 });
   console.log(`chargement ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const [nom, vue] of vues) {
@@ -93,6 +98,7 @@ try {
           if (v.evenement ? vu : v.tour === 6 ? c.phase === 'fin' : c.tour === v.tour) break;
         }
         c.evenements.push = push;
+        if (v.serie) c.evenements.push({ type: 'frolement', echo: c.echos.reduce((a, b) => a.jeu < b.jeu ? a : b), serie: v.serie });
         j.avancer(v.s);
         return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
       }
@@ -122,7 +128,7 @@ try {
       return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
     }, vue);
     await new Promise((r) => setTimeout(r, vue.etape ? 900 : 250)); // fondus de l'interface
-    await page.screenshot({ path: `captures/${nom}.png` });
+    await page.screenshot({ path: `captures/${circuit ? `${circuit}-` : ''}${nom}.png` });
     let mesure = '';
     if (option('mesure')) {
       const m = await page.evaluate(() => {

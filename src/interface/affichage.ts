@@ -19,8 +19,8 @@ export const ecart = (s: number, decimales = 2) => `${s < 0 ? '−' : '+'}${Math
 
 /** Écrit dans la page seulement quand le texte change : le navigateur ne recalcule rien d'inutile. */
 class Texte {
-  private avant = '';
-  constructor(readonly noeud: HTMLElement) {}
+  private avant: string;
+  constructor(readonly noeud: HTMLElement) { this.avant = noeud.textContent ?? ''; }
   set(t: string) { if (t !== this.avant) this.noeud.textContent = this.avant = t; }
 }
 

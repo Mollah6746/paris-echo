@@ -1,7 +1,6 @@
 import { CONFIG } from '../config';
 import { borner, lisser } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
-import { SEINE } from '../monde/piste';
 import { COUCHES, DUREE_MESURE, preparerCouche } from './musique';
 
 export interface EtatSon {
@@ -12,6 +11,8 @@ export interface EtatSon {
   couches: number;
   /** Part des bruits de conduite (réduite au replay, nulle à l'accueil). */
   conduite: number;
+  /** Sous un pont : la pluie s'étouffe. */
+  abrite: boolean;
 }
 
 interface Reglages { musique: number; effets: number; coupe: boolean }
@@ -22,6 +23,7 @@ export class Son {
   onChange = () => {};
   private c: AudioContext | null = null;
   private general!: GainNode;
+  private final!: WaveShaperNode;
   private busEffets!: GainNode;
   private busMusique!: GainNode;
   private filtreMusique!: BiquadFilterNode;
@@ -47,7 +49,7 @@ export class Son {
   get pret() { return this.c?.state === 'running'; }
   /** Pour les vérifications automatiques. */
   get contexte() { return this.c; }
-  get sortie(): AudioNode | null { return this.c ? this.general : null; }
+  get sortie(): AudioNode | null { return this.c ? this.final : null; }
 
   /** Les navigateurs n'autorisent le son qu'après une touche ou un clic. */
   demarrer() {
@@ -58,7 +60,12 @@ export class Son {
     const gain = (v: number, vers: AudioNode) => { const g = c.createGain(); g.gain.value = v; g.connect(vers); return g; };
     const limite = c.createDynamicsCompressor();
     limite.threshold.value = -9; limite.ratio.value = 6; limite.attack.value = .004; limite.release.value = .18;
-    limite.connect(c.destination);
+    // Dernier garde-fou : intact jusqu'à 0,7, puis arrondi en douceur sans jamais dépasser 0,98
+    this.final = c.createWaveShaper();
+    this.final.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = (i / 2048 - 1) * 3, a = Math.abs(x); return Math.sign(x) * (a < .7 ? a : .7 + .28 * Math.tanh((a - .7) / .28)); });
+    // La courbe couvre ±3 : l'entrée est réduite d'autant
+    limite.connect(gain(1 / 3, this.final));
+    this.final.connect(c.destination);
     this.general = gain(0, limite);
     this.busEffets = gain(1, this.general);
     this.busMusique = gain(1, this.general);
@@ -167,7 +174,6 @@ export class Son {
     this.regler(this.moteur.gain.gain, N * (.055 + .10 * effort * (.5 + .5 * regime)), .06);
 
     const travers = lisser(.12, .5, Math.abs(v.glisse)) * lisser(8, 22, vit);
-    const pont = v.x < 46 && Math.abs(v.z - SEINE.pont) < SEINE.pontDemi;
     this.regler(K.route.gain.gain, N * .34 * lisser(0, 70, vit), .1);
     this.regler(K.route.filtre.frequency, 260 + vit * 9, .1);
     this.regler(K.pneus.gain.gain, N * (.05 * lisser(5, 60, vit) + .34 * travers), .05);
@@ -176,7 +182,7 @@ export class Son {
     this.regler(K.crissement.filtre.frequency, fc, .09);
     this.crisse.forEach((o, i) => this.regler(o.frequency, fc * (i ? 1.047 : 1) * (.6 + .4 * lent), .09));
     // Sous le pont, la pluie s'étouffe
-    this.regler(K.pluie.gain.gain, (pont ? .012 : .050) * (.55 + .45 * lent), .12);
+    this.regler(K.pluie.gain.gain, (e.abrite ? .012 : .050) * (.55 + .45 * lent), .12);
     this.regler(K.vent.gain.gain, N * (.10 * lisser(35, 85, vit) + .16 * v.aspiration), .12);
     this.regler(K.vent.filtre.frequency, 900 + vit * 14 + 700 * v.aspiration, .12);
     this.regler(K.nitro.gain.gain, v.nitroActive ? N * .34 : 0, v.nitroActive ? .05 : .16);

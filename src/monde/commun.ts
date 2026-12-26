@@ -7,6 +7,14 @@ const P = CONFIG.palette;
 /** Uniformes partagés par tous les décors : une seule mise à jour par image. */
 export const COMMUN = {
   temps: { value: 0 },
+  /** Caméra ramenée au-dessus d'un sol plat : les éclairages du décor sont calculés sans relief, puis tout est soulevé. */
+  oeil: { value: new Vector3() },
+  relief: { value: 0 },
+  carteHauteur: { value: null as Texture | null },
+  /** x0, z0, taille d'une maille, nombre de mailles. */
+  zoneHauteur: { value: new Vector4(0, 0, 1, 2) },
+  /** 1 sur le circuit des quais : la pluie s'arrête sous le pont. */
+  quai: { value: 1 },
   carteLumiere: { value: null as Texture | null },
   carteZone: { value: new Vector4(0, 0, 1, 1) },
   brume: { value: new Color(P.brume) },
@@ -26,7 +34,7 @@ export const COMMUN = {
 
 export const GLSL_COMMUN = /* glsl */ `
   uniform sampler2D carteLumiere; uniform vec4 carteZone;
-  uniform vec3 brume, ambre, cyan, magenta; uniform float densite, temps; uniform vec4 onde; uniform vec3 ondeCouleur;
+  uniform vec3 brume, ambre, cyan, magenta; uniform float densite, temps; uniform vec4 onde; uniform vec3 ondeCouleur, oeil;
   /** Lumière reçue au sol, précalculée au chargement. */
   vec3 lumiere(vec2 xz) { return texture2D(carteLumiere, (xz - carteZone.xy) / carteZone.zw).rgb; }
   vec3 brumer(vec3 c, float d) { return mix(brume, c, exp(-d * d * densite * densite * .7)); }
@@ -40,11 +48,48 @@ export const GLSL_COMMUN = /* glsl */ `
   float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 `;
 
+/** Relief, pour les sommets seulement. */
+export const GLSL_SOMMET = /* glsl */ `
+  uniform highp sampler2D carteHauteur; uniform vec4 zoneHauteur; uniform float relief;
+  float hauteur(vec2 xz) {
+    if (relief < .5) return 0.;
+    vec2 p = clamp((xz - zoneHauteur.xy) / zoneHauteur.z, vec2(0.), vec2(zoneHauteur.w - 1.001));
+    ivec2 i = ivec2(p); vec2 f = p - vec2(i);
+    return mix(mix(texelFetch(carteHauteur, i, 0).r, texelFetch(carteHauteur, i + ivec2(1, 0), 0).r, f.x),
+      mix(texelFetch(carteHauteur, i + ivec2(0, 1), 0).r, texelFetch(carteHauteur, i + ivec2(1, 1), 0).r, f.x), f.y);
+  }
+  /** Pose un point du monde plat sur le terrain. */
+  vec4 monter(vec4 w) { return vec4(w.x, w.y + hauteur(w.xz), w.z, 1.); }
+  /** Le sol recule un peu en profondeur : ce qui est posé dessus ne scintille pas. */
+  vec4 projeterSol(vec4 m) {
+    vec4 c = projectionMatrix * m;
+    if (relief > .5) { vec4 l = projectionMatrix * vec4(m.xyz * 1.012, 1.); c.z = l.z / l.w * c.w; }
+    return c;
+  }
+  /** Un reflet est dessiné sous la route mais prend la profondeur de sa surface : une bosse le cache, la route non. */
+  vec4 enSurface(vec4 c, vec3 p) {
+    if (relief < .5 || p.y >= 0. || oeil.y <= 0.) return c;
+    vec3 g = mix(oeil, p, oeil.y / (oeil.y - p.y));
+    vec4 l = projectionMatrix * viewMatrix * vec4(g.x, hauteur(g.xz), g.z, 1.);
+    c.z = l.z / l.w * c.w;
+    return c;
+  }
+`;
+
+/** Altitude du sol du circuit en cours, pour ce que calcule le processeur. */
+export const SOL = { hauteur: (_x: number, _z: number) => 0 };
+/** Altitude et inclinaison d'une voiture posée en (x, z). Rotation à appliquer dans l'ordre YXZ. */
+export function poser(x: number, z: number, cap: number) {
+  const s = Math.sin(cap), c = Math.cos(cap), h = SOL.hauteur;
+  const av = h(x + s * 1.35, z + c * 1.35), ar = h(x - s * 1.35, z - c * 1.35), g = h(x + c * .8, z - s * .8), d = h(x - c * .8, z + s * .8);
+  return { y: (av + ar) / 2, tangage: -Math.atan2(av - ar, 2.7), roulis: Math.atan2(g - d, 1.6) };
+}
+
 export function materiau(p: ShaderMaterialParameters) {
   return new ShaderMaterial({
     ...p,
     uniforms: { ...COMMUN, ...p.uniforms },
-    vertexShader: GLSL_COMMUN + p.vertexShader,
+    vertexShader: GLSL_COMMUN + GLSL_SOMMET + p.vertexShader,
     fragmentShader: GLSL_COMMUN + p.fragmentShader,
   });
 }
@@ -53,10 +98,12 @@ export function materiau(p: ShaderMaterialParameters) {
  * Matériau des objets instanciés : couleur par sommet, éclairage lu dans la carte.
  * Attribut `emis` : part de lumière propre (vitres, feux), insensible à la teinte d'instance.
  */
-export const materiauObjet = (options: { feuillage?: Texture } = {}) => (options.feuillage ? creerObjet(options) : (objetSimple ??= creerObjet({})));
+export const materiauObjet = (options: { feuillage?: Texture; droit?: boolean } = {}) => (options.feuillage ? creerObjet(options) : options.droit ? (objetDroit ??= creerObjet({ droit: true })) : (objetSimple ??= creerObjet({})));
 /** Partagé par tous les objets sans texture : la carte graphique ne change pas de réglages entre eux. */
 let objetSimple: ShaderMaterial | undefined;
-const creerObjet = (options: { feuillage?: Texture }) => materiau({
+/** `droit` : l'objet reste horizontal dans une pente (stores, terrasses) au lieu d'épouser le terrain. */
+let objetDroit: ShaderMaterial | undefined;
+const creerObjet = (options: { feuillage?: Texture; droit?: boolean }) => materiau({
   uniforms: options.feuillage ? { feuilles: { value: options.feuillage } } : {},
   side: options.feuillage ? 2 : 0,
   vertexShader: /* glsl */ `
@@ -72,13 +119,13 @@ const creerObjet = (options: { feuillage?: Texture }) => materiau({
         teinte = instanceColor;
       #endif
       vec4 w = mm * vec4(position, 1.);
-      vec3 n = normalize(mat3(mm) * normal), v = normalize(cameraPosition - w.xyz);
+      vec3 n = normalize(mat3(mm) * normal), v = normalize(oeil - w.xyz);
       vec3 L = lumiere(w.xz) * exp(-max(w.y - 2., 0.) * .10);
       vec3 l = vec3(.030, .040, .085) * (.6 + .4 * n.y) + L * (.42 + .30 * n.y + .22 * dot(n, vec3(.62, 0., .78)));
       // Liseré humide : la pluie fait briller les bords
       float bord = pow(1. - abs(dot(n, v)), 4.);
       vC = color * teinte * l * 2.1 + (L * .16 + vec3(.012, .018, .045)) * bord * ${options.feuillage ? '0.' : '1.'} + color * emis;
-      vec4 m = viewMatrix * w; vD = -m.z; vQ = uv;
+      vec4 m = viewMatrix * ${options.droit ? 'vec4(w.x, w.y + hauteur(mm[3].xz), w.z, 1.)' : 'monter(w)'}; vD = -m.z; vQ = uv;
       gl_Position = projectionMatrix * m;
     }`,
   fragmentShader: /* glsl */ `
@@ -123,6 +170,5 @@ export function calculerCarte(piste: Piste, sources: Source[]) {
   const t = new DataTexture(d, n, n, RGBAFormat, HalfFloatType);
   t.minFilter = t.magFilter = LinearFilter;
   t.needsUpdate = true;
-  COMMUN.carteLumiere.value = t;
-  COMMUN.carteZone.value.set(x0, z0, lx, lz);
+  return { texture: t, zone: new Vector4(x0, z0, lx, lz) };
 }

@@ -16,14 +16,14 @@ export class Clavier {
   onReplacer = () => {};
   onSon = () => {};
   /** Toute autre touche, ou une touche de conduite (`conduite`). */
-  onTouche = (_conduite: boolean) => {};
+  onTouche = (_conduite: boolean, _sens = 0) => {};
 
   constructor() {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       // Dans un menu, les flèches et Espace servent aux curseurs et aux boutons.
       const menu = e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement;
-      if (e.code in TOUCHES && !menu) { this.enfoncees.add(e.code); e.preventDefault(); if (!e.repeat) this.onTouche(true); }
+      if (e.code in TOUCHES && !menu) { this.enfoncees.add(e.code); e.preventDefault(); const t = TOUCHES[e.code]; if (!e.repeat) this.onTouche(true, t === 'droite' ? 1 : t === 'gauche' ? -1 : 0); }
       else if (e.repeat) return;
       else if (e.code === 'Escape') this.onPause();
       else if (e.key.toLowerCase() === 'm') this.onSon();

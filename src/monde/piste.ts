@@ -2,10 +2,23 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { borner } from '../coeur/maths';
 
 export interface DefinitionPiste {
+  /** Clé des records dans ce navigateur : ne jamais la changer. */
+  cle: string;
   nom: string;
+  /** Une ligne, pour l'écran de choix. */
+  resume: string;
   largeur: number;
-  /** Points de passage [x, z] d'une boucle fermée. */
-  points: ReadonlyArray<readonly [number, number]>;
+  /** Points de passage [x, z, altitude] d'une boucle fermée. */
+  points: ReadonlyArray<readonly [number, number, number?]>;
+  /** Altitudes imposées loin de la route (vallée, butte), [x, z, altitude]. */
+  libres?: ReadonlyArray<readonly [number, number, number]>;
+  /** Rectangles [x0, z0, x1, z1] réservés au décor particulier : aucun immeuble. */
+  reserves?: ReadonlyArray<readonly [number, number, number, number]>;
+  sol: 'bitume' | 'paves';
+  /** Écran-titre : distance où se tient la voiture, monument [x, z] visé derrière elle. */
+  accueil?: { distance: number; vers: readonly [number, number] };
+  /** Longe la Seine et passe sous le pont. */
+  quai?: boolean;
 }
 
 export interface Reperage {
@@ -16,6 +29,50 @@ export interface Reperage {
   ecart: number;
   cap: number;
   courbure: number;
+  /** Montée de la route, en mètres par mètre dans le sens de la course. */
+  pente: number;
+}
+
+/** Terrain : une grille d'altitudes qui suit la route et se raccorde en douceur entre deux rues. */
+export class Relief {
+  static readonly N = 256;
+  readonly x0: number;
+  readonly z0: number;
+  readonly maille: number;
+  readonly h = new Float32Array(Relief.N * Relief.N);
+  readonly min: number;
+
+  constructor(piste: Piste, courbe: CatmullRomCurve3) {
+    const { N } = Relief, D = piste.definition, m = D.points.length, L = piste.n, marge = 100;
+    // Altitude le long de la route : points de passage repérés par leur distance, puis lissage
+    const s = D.points.map((_, i) => { const l = courbe.getLengths(4000); return (l[Math.round((i / m) * 4000)] / l[4000]) * L; });
+    let a = Float64Array.from({ length: L }, (_, i) => {
+      let k = m - 1;
+      while (k > 0 && s[k] > i) k--;
+      const d = s[k], f = k + 1 < m ? s[k + 1] : L, t = (i - d) / (f - d);
+      return (D.points[k][2] ?? 0) * (1 - t) + (D.points[(k + 1) % m][2] ?? 0) * t;
+    });
+    for (let passe = 0; passe < 3; passe++) a = a.map((_, i) => { let t = 0; for (let k = -11; k <= 11; k++) t += a[(i + k + L) % L]; return t / 23; });
+    const { x, z } = piste, x0 = Math.min(...x) - marge, z0 = Math.min(...z) - marge;
+    this.x0 = x0; this.z0 = z0;
+    this.maille = Math.max(Math.max(...x) + marge - x0, Math.max(...z) + marge - z0) / (N - 1);
+    const libres = D.libres ?? [];
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const px = x0 + i * this.maille, pz = z0 + j * this.maille;
+      let p = 0, t = 0;
+      const peser = (qx: number, qz: number, y: number, force: number) => { const d = (px - qx) ** 2 + (pz - qz) ** 2 + 4, w = force / (d * d * d); p += w; t += w * y; };
+      for (let k = 0; k < L; k += 4) peser(x[k], z[k], a[k], 1);
+      for (const [qx, qz, y] of libres) peser(qx, qz, y, 30);
+      this.h[j * N + i] = t / p;
+    }
+    this.min = this.h.reduce((q, v) => Math.min(q, v), Infinity);
+  }
+
+  lire(x: number, z: number) {
+    const { N } = Relief, u = borner((x - this.x0) / this.maille, 0, N - 1.001), v = borner((z - this.z0) / this.maille, 0, N - 1.001);
+    const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, o = j * N + i, h = this.h;
+    return (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + N] * (1 - f) + h[o + N + 1] * f) * g;
+  }
 }
 
 /** Boucle échantillonnée tous les mètres. Avant = (sin cap, cos cap), gauche = +X quand cap = 0. */
@@ -30,6 +87,9 @@ export class Piste {
   readonly tz: Float64Array;
   /** Positive quand la piste tourne à gauche. */
   readonly courbure: Float64Array;
+  readonly pente: Float64Array;
+  /** Terrain en relief ; absent sur un circuit plat. */
+  readonly relief: Relief | null;
 
   constructor(readonly definition: DefinitionPiste) {
     const courbe = new CatmullRomCurve3(definition.points.map(([x, z]) => new Vector3(x, 0, z)), true, 'centripetal');
@@ -68,7 +128,16 @@ export class Piste {
       for (let k = -4; k <= 4; k++) s += brute[(i + k + n) % n];
       this.courbure[i] = s / 9;
     }
+    this.pente = new Float64Array(n);
+    this.relief = definition.points.some((q) => q[2]) ? new Relief(this, courbe) : null;
+    if (this.relief) for (let i = 0; i < n; i++) {
+      const a = (i + n - 4) % n, b = (i + 4) % n;
+      this.pente[i] = (this.hauteur(this.x[b], this.z[b]) - this.hauteur(this.x[a], this.z[a])) / (8 * this.pas);
+    }
   }
+
+  /** Altitude du sol. */
+  hauteur(x: number, z: number) { return this.relief ? this.relief.lire(x, z) : 0; }
 
   /** Repère un point. Avec un indice précédent, la recherche reste locale (rapide et sans saut). */
   reperer(x: number, z: number, indice = -1): Reperage {
@@ -97,6 +166,7 @@ export class Piste {
       ecart: (x - cx) * tz - (z - cz) * tx,
       cap: Math.atan2(tx, tz),
       courbure: this.courbure[i],
+      pente: this.pente[i],
     };
   }
 
@@ -112,15 +182,38 @@ export class Piste {
   }
 }
 
-/** Circuit d'essai de l'étape 1 : grandes courbes, épingle, enchaînement gauche-droite. */
 /** Le quai longe toute la ligne droite, côté droit (x négatif). */
 export const SEINE = { rive: -17.6, autreRive: -132, niveau: -1.6, pont: 62, pontDemi: 7 };
 
+/** Grandes courbes, épingle, enchaînement gauche-droite. */
 export const PISTE_ESSAI: DefinitionPiste = {
-  nom: 'Piste d’essai',
-  largeur: 17,
+  cle: 'Piste d’essai',
+  nom: 'Quais de Seine',
+  resume: 'Le long du fleuve. Équilibré.',
+  largeur: 17, sol: 'bitume', quai: true,
   points: [
     [0, 0], [0, 155], [30, 236], [108, 268], [184, 222], [205, 132], [250, 62], [330, 48],
     [388, -12], [368, -95], [290, -125], [215, -92], [150, -112], [118, -202], [46, -230], [0, -150],
   ],
 };
+
+/** La butte : lacets en montée, place au sommet, longue descente avec vue, enchaînement serré en bas. */
+export const MONTMARTRE: DefinitionPiste = {
+  cle: 'montmartre', accueil: { distance: 232, vers: [253, 80] },
+  nom: 'Montmartre',
+  resume: 'Lacets, montées et pavés. Pour le drift.',
+  largeur: 18, sol: 'paves',
+  points: [
+    [0, 0, 0], [0, 105, 0], [28, 152, 1.5], [82, 152, 7], [110, 108, 12], [103, 50, 18], [133, 8, 22], [184, 10, 25], [204, 58, 28],
+    [198, 120, 33], [234, 166, 36], [290, 156, 36], [312, 105, 33], [304, 30, 24], [308, -40, 15], [277, -96, 9], [216, -108, 9.5],
+    [178, -72, 11], [138, -54, 9], [100, -84, 5], [75, -132, 2], [25, -140, 0], [0, -92, 0],
+  ],
+  libres: [[395, 60, -4], [395, 0, -6], [390, -60, -6], [395, 130, 0], [380, 200, 4], [252, 72, 37], [155, 72, 22]],
+  // Basilique, vignes, moulin, belvédère, puis escaliers de rue
+  reserves: [
+    [222, 34, 286, 142], [120, 26, 188, 130], [-24, 168, 16, 212], [320, -44, 372, 128],
+    [-52, 50, -14, 74], [52, 168, 82, 204], [234, 176, 262, 212], [112, -146, 146, -98],
+  ],
+};
+
+export const CIRCUITS: readonly DefinitionPiste[] = [PISTE_ESSAI, MONTMARTRE];

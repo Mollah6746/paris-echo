@@ -94,8 +94,9 @@ function cheminee() {
 export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: Vector3; cap: number }[], sources: Source[]) {
   const liste: Semis[] = [], r = hasard(404), w = piste.demiLargeur, p = new Vector3();
   const objet = materiauObjet();
-  const surQuai = (q: Vector3) => q.x < -4 && Math.abs(q.z) < 175;
-  const sousPont = (q: Vector3, m: number) => Math.abs(q.z - SEINE.pont) < SEINE.pontDemi + m && q.x < 48;
+  const { quai } = piste.definition;
+  const surQuai = (q: Vector3) => !!quai && q.x < -4 && Math.abs(q.z) < 175;
+  const sousPont = (q: Vector3, m: number) => !!quai && Math.abs(q.z - SEINE.pont) < SEINE.pontDemi + m && q.x < 48;
   type Pose = { p: Vector3; a: number; e: number; c?: Color };
   const semer = (geo: BufferGeometry, mat: Material, poses: Pose[], portee: number, rayon: number, loin?: { geo: BufferGeometry; distance: number }) => {
     const q = new Quaternion(), e = new Vector3();
@@ -133,7 +134,8 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
     tables.push({ p: q, a: b.angle, e: 1 });
     sources.push({ x: q.x, z: q.z, couleur: new Color(0xffa04a), force: .5, hauteur: 1.6 });
   }
-  semer(terrasse(), objet, tables, 90, 3);
-  semer(cheminee(), objet, toits.map((t) => ({ p: t.p, a: t.cap, e: 1 })), 320, 3);
+  const droit = materiauObjet({ droit: true });
+  semer(terrasse(), droit, tables, 90, 3);
+  semer(cheminee(), droit, toits.map((t) => ({ p: t.p, a: t.cap, e: 1 })), 320, 3);
   return liste;
 }

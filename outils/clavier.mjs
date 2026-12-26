@@ -29,13 +29,20 @@ try {
     return { moyenne: +Math.sqrt(somme / n).toFixed(3), crete: +crete.toFixed(2) };
   }, ms);
   verifier('écran-titre, sans son avant une touche', await etape() === 'titre' && await p.evaluate(() => !window.jeu.son.contexte), await etape());
+  const circuit = () => p.evaluate(() => [document.body.dataset.etape, window.jeu.piste.definition.cle, document.querySelector('.circuit[aria-pressed=true] strong').textContent, localStorage.getItem('paris-echo:circuit')]);
+  await clavier.press('ArrowRight'); await attendre(2500);
+  let c = await circuit();
+  verifier('une flèche choisit Montmartre sans quitter le titre', c[0] === 'titre' && c[1] === 'montmartre' && c[2] === 'Montmartre' && c[3] === 'montmartre', c);
+  await p.click('.circuit:first-child'); await attendre(800); c = await circuit();
+  verifier('un clic sur une carte revient aux quais', c[0] === 'titre' && c[2] === 'Quais de Seine', c);
+  await p.evaluate(() => document.activeElement.blur());
   await clavier.press('Enter');
   verifier('une touche lance l’introduction', await jusque('intro'), await etape());
   verifier('l’introduction s’enchaîne seule avec le compte à rebours', await jusque('decompte', 12000), await etape());
   await p.click('canvas', { delay: 20 });
   verifier('puis la course', await jusque('course'), await etape());
   let n = await niveau(1500);
-  verifier('le son sort, sans saturer', n.moyenne > .004 && n.crete < 1.4, n);
+  verifier('le son sort, sans saturer', n.moyenne > .004 && n.crete < 1, n);
   await clavier.press('KeyM'); await attendre(300); n = await niveau(300);
   verifier('M coupe tout', n.moyenne < .001 && await p.$eval('#muet', (x) => !x.hidden), n);
   await clavier.press('KeyM'); await attendre(300); n = await niveau(600);
@@ -47,7 +54,7 @@ try {
   verifier('une touche de conduite ne coupe pas l’arrivée', await etape() === 'arrivee', await etape());
   verifier('puis replay avec les 4 échos', await jusque('replay') && await p.evaluate(() => window.jeu.course.echos.length) === 4, await etape());
   n = await niveau(3000);
-  verifier('les 5 couches jouent, sans saturer', n.moyenne > .02 && n.crete < 1.4, n);
+  verifier('les 5 couches jouent, sans saturer', n.moyenne > .02 && n.crete < 1, n);
   await clavier.press('Enter'); await attendre(150);
   verifier('une touche passe le replay et montre les résultats', await etape() === 'resultats' && await p.$eval('#fin', (x) => !x.hidden), await etape());
   await clavier.press('Enter'); await attendre(150);
@@ -70,6 +77,13 @@ try {
   verifier('la pause fige le chrono', e.pause && e.chrono === a.chrono, e);
   await p.click('#recommencer'); await attendre(300); e = await lire();
   verifier('Recommencer remet tout à zéro', !e.pause && e.chrono === 0 && e.tour === '1/5', e);
+  // Montmartre : sa course et ses temps à lui
+  await p.click('canvas'); await clavier.press('Escape'); await attendre(200); await p.click('#menu-pause'); await attendre(300);
+  await clavier.press('KeyD'); await attendre(1500); await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
+  await p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; j.passerA('resultats'); });
+  await attendre(300); await p.click('#menu'); await attendre(400);
+  c = await p.evaluate(() => [document.body.dataset.etape, ...[...document.querySelectorAll('.circuit b')].map((x) => x.textContent)]);
+  verifier('un meilleur temps par circuit, affiché sur les cartes', c[0] === 'titre' && c[1] !== '–' && c[2] !== '–' && c[1] !== c[2], c);
   verifier('aucune erreur dans la console', !erreurs.length, erreurs);
 } finally { await nav.close(); await serveur.close(); }
 process.exit(echecs ? 1 : 0);

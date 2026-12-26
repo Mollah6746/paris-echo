@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Group,
+  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Euler, Group,
   InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type ShaderMaterialParameters,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -7,7 +7,7 @@ import { CONFIG } from '../config';
 import { amortir, borner, hasard, lisser } from '../coeur/maths';
 import type { Echo } from '../course/echo';
 import { poseVide } from '../course/trace';
-import { materiau } from '../monde/commun';
+import { SOL, materiau, poser } from '../monde/commun';
 import { BULLE, NEZ, POUPE, ROUES, bande, filetPoupe, mailler, maillerPoupe, surfaceBulle, surfaceDessus, surfaceFlanc } from './surface';
 
 /** Rôle de chaque morceau de la carrosserie d'écho, lu par le shader. */
@@ -58,6 +58,9 @@ const SOMMET_CORPS = /* glsl */ `
     vC = teinte.rgb; vA = teinte.a; vEtat = etat; vRole = role;
     vec4 m = viewMatrix * w; vD = -m.z;
     gl_Position = projectionMatrix * m;
+    #ifdef REFLET
+      gl_Position = enSurface(gl_Position, vec3(w.x, w.y - hauteur(w.xz), w.z));
+    #endif
   }`;
 const GLSL_MATIERE = /* glsl */ `
   varying vec3 vC, vN, vV, vL; varying vec4 vEtat; varying float vRole, vD, vA;
@@ -116,6 +119,7 @@ const matCorps = () => corps({
 
 /** Reflet de la carrosserie dans la route mouillée. */
 const matReflet = () => corps({
+  defines: { REFLET: 1 },
   depthWrite: false, side: BackSide, blending: AdditiveBlending,
   fragmentShader: /* glsl */ `${GLSL_MATIERE}
     void main() {
@@ -220,6 +224,7 @@ export class Echos {
   private readonly p = poseVide();
   private readonly m = new Matrix4();
   private readonly q = new Quaternion();
+  private readonly e = new Euler();
   private readonly roulis = new Quaternion();
   private readonly v = new Vector3();
   private readonly un = new Vector3(1, 1, 1);
@@ -287,9 +292,10 @@ export class Echos {
     let o = 0;
     echos.forEach((e, i) => {
       const age = Math.max(0, e.age - reste), p = e.lire(age, this.poses[i]), c = this.couleurs[(e.numero - 1) % NOMBRE];
-      this.q.setFromAxisAngle(this.v.set(0, 1, 0), p.trajectoire + p.glisse);
+      const sol = poser(p.x, p.z, p.trajectoire + p.glisse);
+      this.q.setFromEuler(this.e.set(sol.tangage, p.trajectoire + p.glisse, sol.roulis, 'YXZ'));
       this.roulis.setFromAxisAngle(this.v.set(0, 0, 1), borner(p.glisse * .09, -.06, .06));
-      this.m.compose(this.v.set(p.x, .005, p.z), this.q.multiply(this.roulis), this.un);
+      this.m.compose(this.v.set(p.x, sol.y + .005, p.z), this.q.multiply(this.roulis), this.un);
       for (const k of calques) k.setMatrixAt(i, this.m);
       if (e === this.naissant) (this.naissance.material as ShaderMaterial).uniforms.B.value.copy(this.m);
       this.reflet.setMatrixAt(i, this.m.multiply(this.miroir));
@@ -310,7 +316,8 @@ export class Echos {
       for (let k = 0; k <= SEGMENTS; k++) {
         const a = e.lire(age, this.p, k * PAS_SILLAGE);
         sx = Math.cos(a.trajectoire); sz = -Math.sin(a.trajectoire);
-        pos.set([a.x + sx * .8, .03, a.z + sz * .8, a.x - sx * .8, .03, a.z - sz * .8], o * 3);
+        const y = SOL.hauteur(a.x, a.z) + .03;
+        pos.set([a.x + sx * .8, y, a.z + sz * .8, a.x - sx * .8, y, a.z - sz * .8], o * 3);
         tei.set([c.r, c.g, c.b, force, c.r, c.g, c.b, force], o * 4);
         o += 2;
       }

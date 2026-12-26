@@ -21,8 +21,9 @@ function materiauDevanture(anisotropie: number) {
       void main() {
         vP = position; vB = boutique;
         vec4 w = instanceMatrix * vec4(position, 1.);
-        vR = (w.xyz - cameraPosition) * mat3(instanceMatrix);
         vL = lumiere(w.xz);
+        w.y += hauteur(instanceMatrix[3].xz);
+        vR = (w.xyz - cameraPosition) * mat3(instanceMatrix);
         vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m;
       }`,
     // boutique = (type, ouverte, graine, genre)
@@ -138,7 +139,7 @@ export function creerBoutiques(liste: Boutique[], anisotropie: number, points: P
   const avecStore = ouvertes.filter((b) => b.graine < .62 && COMMERCES[b.type].genre !== 2);
   
   const teintes = [0xb84a78, 0x3f8fb0, 0xc08a50, 0x5a66a8].map((c) => new Color(c));
-  semis.push(new Semis(mergeGeometries(bandes)!, materiauObjet(), avecStore.map(pose), { portee: 170, rayon: 4, couleurs: avecStore.map((b) => teintes[b.type % 4]) }));
+  semis.push(new Semis(mergeGeometries(bandes)!, materiauObjet({ droit: true }), avecStore.map(pose), { portee: 170, rayon: 4, couleurs: avecStore.map((b) => teintes[b.type % 4]) }));
 
   // Enseignes en drapeau
   const ordre = { 'Café Lumen': 0, 'Boulangerie Minuit': 1, 'CINÉMA MIRADOR': 2, 'Bar Azur': 3, 'Librairie Encre & Pluie': 4, 'Fleurs de Nuit': 5, 'HÔTEL DES ÉCHOS': 6, 'DISQUES SATELLITE': 7 } as Record<string, number>;
@@ -147,7 +148,7 @@ export function creerBoutiques(liste: Boutique[], anisotropie: number, points: P
   pg.setAttribute('case_', new InstancedBufferAttribute(new Float32Array(drap.map((b) => ordre[COMMERCES[b.type].nom])), 1));
   const drapeaux = new InstancedMesh(pg, materiau({
     side: 2, uniforms: { t: { value: atlasDrapeaux(anisotropie) } },
-    vertexShader: 'attribute float case_; varying vec2 q; varying float vD; varying float vK; void main() { vK = case_; q = uv; vec4 m = viewMatrix * instanceMatrix * vec4(position, 1.); vD = -m.z; gl_Position = projectionMatrix * m; }',
+    vertexShader: 'attribute float case_; varying vec2 q; varying float vD; varying float vK; void main() { vK = case_; q = uv; vec4 w = instanceMatrix * vec4(position, 1.); w.y += hauteur(instanceMatrix[3].xz); vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m; }',
     fragmentShader: `varying vec2 q; varying float vD, vK; uniform sampler2D t;
       void main() { vec2 p = gl_FrontFacing ? q : vec2(1. - q.x, q.y); gl_FragColor = vec4(brumer(texture2D(t, vec2((p.x + vK) / 8., p.y)).rgb * 2.4, vD * .8), 1.); }`,
   }), drap.length);

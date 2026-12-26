@@ -14,10 +14,10 @@ import { Replay } from './cinema/replay';
 import { Affichage } from './interface/affichage';
 import { Tableau } from './interface/tableau';
 import { creerCiel, creerReflets } from './monde/ciel';
-import { COMMUN } from './monde/commun';
+import { COMMUN, SOL, poser } from './monde/commun';
 import { Decor } from './monde/decor';
 import { DETAIL } from './monde/semis';
-import { PISTE_ESSAI, Piste } from './monde/piste';
+import { CIRCUITS, Piste, SEINE, type DefinitionPiste } from './monde/piste';
 import { CameraPoursuite } from './rendu/camera';
 import { Rendu } from './rendu/rendu';
 import { Son } from './son/son';
@@ -36,6 +36,7 @@ export class Jeu {
   /** Temps réel passé dans l'étape. */
   tempsEtape = 0;
   private readonly cinema: Cinema;
+  private readonly anisotropie: number;
   private replay: Replay | null = null;
   private tempsReplay = 0;
   private chiffre = 0;
@@ -44,15 +45,17 @@ export class Jeu {
   private gaz = false;
   /** Néons ravivés par une série de frôlements ; retombe vite. */
   private eclat = 0;
-  readonly piste = new Piste(PISTE_ESSAI);
-  readonly vehicule = new Vehicule(this.piste);
+  piste!: Piste;
+  vehicule!: Vehicule;
   readonly voiture = new Voiture();
-  readonly records: Records;
-  readonly course: Course;
-  readonly demo: PiloteDemo;
+  records!: Records;
+  course!: Course;
+  demo!: PiloteDemo;
+  /** Circuits déjà construits : y revenir est immédiat. */
+  private readonly decors = new Map<string, Decor>();
   private readonly echos = new Echos();
   private readonly air = new LignesAir();
-  private readonly affichage: Affichage;
+  private affichage!: Affichage;
   /** Temps restant du court ralenti des frôlements, et vitesse actuelle du temps. */
   private ralenti = 0;
   private allure = 1;
@@ -64,7 +67,7 @@ export class Jeu {
   automatique = false;
   commandes: () => Commandes = () => COMMANDES_NEUTRES;
   private readonly effets = new Effets(CONFIG.voiture.neon);
-  private readonly decor: Decor;
+  private decor!: Decor;
   private readonly pluie: Pluie;
   private nitroAvant = false;
   private readonly tableau = new Tableau();
@@ -72,33 +75,49 @@ export class Jeu {
   private avant = { x: 0, z: 0, cap: 0 };
 
   /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
-  constructor(conteneur: HTMLElement, public qualite: Qualite, private readonly demonstration = false) {
+  constructor(conteneur: HTMLElement, public qualite: Qualite, circuit: DefinitionPiste = CIRCUITS[0], private readonly demonstration = false) {
     this.automatique = demonstration;
-    this.records = new Records(this.piste.definition.nom, !demonstration);
-    this.course = new Course(this.piste, this.records);
-    this.demo = new PiloteDemo(this.piste, this.course);
-    this.affichage = new Affichage(this.course, this.records, this.piste);
-    this.cinema = new Cinema(this.vue.camera, this.piste);
+    this.cinema = new Cinema(this.vue.camera, undefined!);
     this.rendu = new Rendu(conteneur, this.scene, this.vue.camera, qualite);
     const s = this.scene;
     s.fog = new FogExp2(CONFIG.palette.brume, CONFIG.ambiance.densiteBrume);
     s.environment = creerReflets(this.rendu.gl);
-    const anisotropie = Math.min(8, this.rendu.gl.capabilities.getMaxAnisotropy());
-    this.decor = new Decor(this.piste, anisotropie);
+    this.anisotropie = Math.min(8, this.rendu.gl.capabilities.getMaxAnisotropy());
     this.pluie = new Pluie(CONFIG.qualites.haute.pluie);
     this.appliquerQualite();
+    this.voiture.groupe.rotation.order = 'YXZ';
     this.voiture.groupe.add(this.air.maillage);
     // three.js n'applique envMapIntensity que si la texture est posée sur le matériau lui-même.
-    for (const racine of [this.decor.groupe, this.voiture.groupe]) racine.traverse((o) => {
+    this.voiture.groupe.traverse((o) => {
       const m = (o as Mesh).material;
       if (m instanceof MeshStandardMaterial) m.envMap = s.environment;
     });
-    s.add(creerCiel(this.rendu.gl, anisotropie), new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.decor.groupe, this.voiture.groupe, this.effets.groupe, this.pluie.maillage, this.echos.groupe);
+    s.add(creerCiel(this.rendu.gl, this.anisotropie), new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.voiture.groupe, this.effets.groupe, this.pluie.maillage, this.echos.groupe);
     this.redimensionner();
     addEventListener('resize', () => this.redimensionner());
+    this.choisir(circuit);
+  }
+
+  /** Installe un circuit : le décor est construit au premier choix, puis gardé. */
+  choisir(d: DefinitionPiste) {
+    if (this.piste?.definition === d) return;
+    let decor = this.decors.get(d.cle);
+    if (!decor) this.decors.set(d.cle, decor = new Decor(new Piste(d), this.anisotropie));
+    if (this.decor) this.scene.remove(this.decor.groupe);
+    this.decor = decor;
+    this.scene.add(decor.groupe);
+    decor.activer();
+    this.piste = this.cinema.piste = decor.piste;
+    this.vehicule = new Vehicule(this.piste);
+    this.records = new Records(d.cle, !this.demonstration);
+    this.course = new Course(this.piste, this.records);
+    const prudent = this.demo?.prudent ?? false;
+    this.demo = new PiloteDemo(this.piste, this.course);
+    this.demo.prudent = prudent;
+    this.affichage = new Affichage(this.course, this.records, this.piste);
     this.recommencer();
     this.prechauffer();
-    if (!demonstration) this.passerA('titre');
+    if (!this.demonstration) this.passerA('titre');
   }
 
   /**
@@ -144,6 +163,10 @@ export class Jeu {
     this.tempsEtape = 0;
     this.chiffre = 0;
     document.body.dataset.etape = e;
+    const lieu = this.piste.definition.accueil;
+    if (e === 'titre' && lieu) this.replacer(lieu.distance);
+    // Du titre à la course, la voiture rejoint son point de départ derrière le fondu au noir
+    else if (avant === 'titre' && lieu) { this.course.commencer(this.vehicule); this.memoriser(); this.vue.replacer(this.vehicule); }
     if (e === 'decompte') this.cinema.retenir();
     if (e === 'replay') {
       this.replay = new Replay(this.course.dernierTour!, this.course.echos, this.vehicule);
@@ -227,8 +250,9 @@ export class Jeu {
     }
     const t = this.cumul / pas, a = this.avant;
     const x = a.x + (v.x - a.x) * t, z = a.z + (v.z - a.z) * t;
-    this.voiture.groupe.position.set(x, 0, z);
-    this.voiture.groupe.rotation.y = a.cap + angle(v.cap - a.cap) * t;
+    const cap = a.cap + angle(v.cap - a.cap) * t, sol = poser(x, z, cap);
+    this.voiture.groupe.position.set(x, sol.y, z);
+    this.voiture.groupe.rotation.set(sol.tangage, cap, sol.roulis);
     this.voiture.groupe.updateMatrixWorld();
     this.eclat = amortir(this.eclat, 0, 2.2, reel);
     if (this.etape === 'course') this.voiture.neons = 1 + this.eclat * .7;
@@ -270,6 +294,9 @@ export class Jeu {
     if (this.cameraAuto) this.cadrer(x, z, dt, choc);
     COMMUN.temps.value = (COMMUN.temps.value + dt) % 3600;
     this.vue.camera.updateMatrixWorld();
+    const oeil = COMMUN.oeil.value.copy(this.vue.camera.position);
+    oeil.y -= SOL.hauteur(oeil.x, oeil.z);
+    this.decor.animer(dt);
     this.decor.mettreAJour(this.voiture.groupe.position, this.vue.camera);
     this.voiture.eclairer(this.vue.camera.position);
     this.pluie.mettreAJour(this.vue.camera, this.flou ? v : IMMOBILE, dt);
@@ -280,6 +307,7 @@ export class Jeu {
     this.affichage.mettreAJour(v, reel);
     const e = this.etape;
     this.son.mettreAJour(v, {
+      abrite: !!this.piste.definition.quai && v.x < 46 && Math.abs(v.z - SEINE.pont) < SEINE.pontDemi,
       allure: this.allure, gaz: this.gaz, couches: 1 + this.course.echos.length,
       conduite: e === 'titre' ? 0 : e === 'intro' ? (this.tempsEtape > INSTANT_PHARES ? .7 : 0) : e === 'replay' ? .5 : e === 'resultats' ? .16 : 1,
     });

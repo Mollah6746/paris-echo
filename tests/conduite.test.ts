@@ -8,6 +8,7 @@ const dt = CONFIG.simulation.pas;
 const piste = new Piste(PISTE_ESSAI);
 /** Immense anneau : de la place pour mesurer sans toucher de mur. */
 const plaine = new Piste({
+  cle: 'essai', resume: '', sol: 'bitume',
   nom: 'plaine', largeur: 3000,
   points: Array.from({ length: 12 }, (_, i) => [4000 * Math.cos(-i * Math.PI / 6), 4000 * Math.sin(-i * Math.PI / 6)] as const),
 });

@@ -3,6 +3,7 @@ import { borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
 import type { Echo } from '../course/echo';
 import type { Pose } from '../course/trace';
+import { SOL } from '../monde/commun';
 import type { Voiture } from '../voiture/voiture';
 import { humidite } from '../rendu/textures';
 import { Fumee, Traces, Traits } from './particules';
@@ -45,6 +46,7 @@ export class Effets {
       for (let k = 0; k < n; k++) {
         const s = Math.random() < .5 ? .8 : -.8, t = Math.random() * dt;
         this.p.set(p.x + cos * s - sin * 1.34 - vx * t, 0, p.z - sin * s - cos * 1.34 - vz * t);
+        this.p.y = SOL.hauteur(this.p.x, this.p.z);
         this.fumee.emettre(this.p, vx * .2, vz * .2, .22 + .32 * travers, this.couleur);
       }
     });
@@ -53,16 +55,16 @@ export class Effets {
   /** Choc avec un écho : gerbe d'étincelles et bouffée de sa couleur au point de contact. */
   heurt(v: Vehicule, e: Echo) {
     const x = (v.x + e.pose.x) / 2, z = (v.z + e.pose.z) / 2;
-    const vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse;
+    const vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse, y = SOL.hauteur(x, z);
     this.couleur.setHex(e.couleur);
-    for (let i = 0; i < 60; i++) this.etincelles.emettre(this.p.set(x, .3 + Math.random() * .5, z), vx * .8, 2.6, vz * .8, 13);
-    for (let i = 0; i < 9; i++) this.fumee.emettre(this.p, vx * .7, vz * .7, .55, this.couleur);
+    for (let i = 0; i < 60; i++) this.etincelles.emettre(this.p.set(x, y + .3 + Math.random() * .5, z), vx * .8, 2.6, vz * .8, 13);
+    for (let i = 0; i < 9; i++) this.fumee.emettre(this.p.set(x, y, z), vx * .7, vz * .7, .55, this.couleur);
   }
 
   /** Contact glissant : quelques étincelles le long du flanc. */
   frotter(v: Vehicule, e: Echo) {
     const x = (v.x + e.pose.x) / 2, z = (v.z + e.pose.z) / 2, vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse;
-    for (let i = 0; i < 16; i++) this.etincelles.emettre(this.p.set(x, .3 + Math.random() * .4, z), vx * .8, 1.6, vz * .8, 6);
+    for (let i = 0; i < 16; i++) this.etincelles.emettre(this.p.set(x, SOL.hauteur(x, z) + .3 + Math.random() * .4, z), vx * .8, 1.6, vz * .8, 6);
   }
 
   /** Série de frôlements : gerbe de plus en plus fournie autour de la voiture, à partir du deuxième. */
@@ -136,7 +138,7 @@ export class Effets {
         this.resteGouttes--;
         const s = Math.random() < .5 ? 1 : -1, t = Math.random() * dt, large = 1.4 + 4.5 * Math.min(flaque, 1) * Math.random();
         voiture.positionRoue(Math.random() < .7, s, p);
-        p.x -= vx * t; p.z -= vz * t; p.y = .06 + Math.random() * .2;
+        p.x -= vx * t; p.z -= vz * t; p.y += .03 + Math.random() * .2;
         this.gouttes.emettre(p, vx * .5 + cos * s * large, 1.3 + Math.random() * 2.2 * (1 + flaque * .5), vz * .5 - sin * s * large, 2);
       }
     }

@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { CONFIG } from '../config';
 import { amortir, angle, borner } from '../coeur/maths';
+import { SOL } from '../monde/commun';
 import type { Vehicule } from '../conduite/vehicule';
 
 /** Caméra de poursuite : recule et élargit avec la vitesse, pivote en drift, vibre à fond. */
@@ -43,6 +44,9 @@ export class CameraPoursuite {
       cam.position.x += (Math.sin(t * 61) + Math.sin(t * 37.3)) * a * .5;
       cam.position.y += (Math.sin(t * 53.7) + Math.sin(t * 41.1)) * a * .5;
     }
+    // Relief : la caméra et le point visé suivent chacun le terrain
+    cam.position.y += SOL.hauteur(cam.position.x, cam.position.z);
+    this.cible.y += SOL.hauteur(this.cible.x, this.cible.z);
     cam.up.set(0, 1, 0);
     cam.lookAt(this.cible);
     cam.rotateZ(this.roulis);

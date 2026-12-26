@@ -19,6 +19,8 @@ export const CONFIG = {
     freinage: 40,
     /** Ralentissement quand on lâche tout. */
     freinMoteur: 5,
+    /** Part de la pesanteur ressentie dans les pentes. */
+    pente: 0.55,
     vitesseMarcheArriere: 9,
 
     // Direction (0 à 1 par seconde)

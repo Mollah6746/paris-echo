@@ -217,7 +217,7 @@ export class Voiture {
     this.groupe.worldToLocal(LAMPES_CAISSE.cameraCaisse.value.copy(camera));
     LAMPES_CAISSE.lampesCaisse.value.forEach((l, i) => {
       const s = COMMUN.lampes.value[i];
-      this.groupe.worldToLocal(v.set(s.x, s.y, s.z));
+      this.groupe.worldToLocal(v.set(s.x, s.y + this.groupe.position.y, s.z));
       l.set(v.x, v.y, v.z, s.w);
     });
     COMMUN.auto.value.set(this.groupe.position.x, this.phares, this.groupe.position.z);

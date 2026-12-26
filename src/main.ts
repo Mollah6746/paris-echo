@@ -1,13 +1,19 @@
 import { CONFIG, type Qualite } from './config';
 import { Clavier } from './interface/clavier';
+import { ChoixCircuit } from './interface/circuits';
 import { Jeu } from './jeu';
+import { CIRCUITS } from './monde/piste';
+
+const CLE_CIRCUIT = 'paris-echo:circuit';
 
 const el = (id: string) => document.getElementById(id)!;
 
 function demarrer() {
   const options = new URLSearchParams(location.search);
   const demandee = options.get('qualite') ?? '';
-  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne', options.has('auto'));
+  let dernier: string | null = options.get('circuit');
+  try { dernier ??= localStorage.getItem(CLE_CIRCUIT); } catch { /* stockage refusé */ }
+  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne', CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
   const clavier = new Clavier();
   const compteur = options.has('ips') ? el('ips') : null;
   if (compteur) compteur.hidden = false;
@@ -34,7 +40,15 @@ function demarrer() {
   el('rejouer').addEventListener('click', recommencer);
   clavier.onPause = () => { if (enPause) pause(false); else if (jeu.etape === 'replay') jeu.continuer(); else if (enCourse()) pause(true); };
   // Le navigateur n'autorise le son qu'après une touche ou un clic.
-  const continuer = (conduite: boolean) => { if (enPause || jeu.automatique) return; jeu.son.demarrer(); jeu.continuer(conduite); };
+  const choix = new ChoixCircuit(el('circuits'), jeu.piste, (d) => {
+    jeu.choisir(d);
+    try { localStorage.setItem(CLE_CIRCUIT, d.cle); } catch { /* stockage refusé */ }
+  });
+  const menu = () => { pause(false); jeu.son.demarrer(); jeu.recommencer(); jeu.passerA('titre'); choix.actualiser(); };
+  el('menu').addEventListener('click', menu);
+  el('menu-pause').addEventListener('click', menu);
+  el('courir').addEventListener('click', () => continuer(false));
+  const continuer = (conduite: boolean, sens = 0) => { if (jeu.etape === 'titre' && (sens || choix.occupe)) { if (sens) choix.voisin(sens); return; } if (enPause || jeu.automatique) return; jeu.son.demarrer(); jeu.continuer(conduite); };
   clavier.onTouche = continuer;
   addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button, input, label')) continuer(false); });
   const son = jeu.son, reglage = (nom: 'musique' | 'effets') => {
@@ -74,6 +88,7 @@ function demarrer() {
     if (!enPause) {
       if (document.hasFocus() && !repos(t)) jeu.rendu.surveiller((t - avantImage) / 1000);
       jeu.mettreAJour(dt);
+      if (jeu.etape === 'titre') choix.dessiner(dt);
       if (jeu.vehicule.vitesse > 5) conduite += dt;
       if (conduite > 9) el('aide').classList.add('efface');
     }

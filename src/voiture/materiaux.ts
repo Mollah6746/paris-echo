@@ -1,5 +1,5 @@
 import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector3, Vector4 } from 'three';
-import { COMMUN, GLSL_COMMUN } from '../monde/commun';
+import { COMMUN, GLSL_COMMUN, GLSL_SOMMET } from '../monde/commun';
 import { ROUES } from './surface';
 
 /** Lampadaires les plus proches, dans le repère de la voiture (w = intensité), et position de la caméra. */
@@ -38,8 +38,8 @@ export function materiauReflet(couleur: number, emis: number) {
   return new ShaderMaterial({
     transparent: true, side: DoubleSide,
     uniforms: { ...COMMUN, couleur: { value: new Color(couleur) }, emis: { value: emis } },
-    vertexShader: GLSL_COMMUN + `varying vec3 vM; varying float vH; varying vec3 vN;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.); vM = w.xyz; vH = -w.y; vN = normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    vertexShader: GLSL_COMMUN + GLSL_SOMMET + `varying vec3 vM; varying float vH; varying vec3 vN;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.); float y = w.y - hauteur(w.xz); vM = w.xyz; vH = -y; vN = normal; gl_Position = enSurface(projectionMatrix * viewMatrix * w, vec3(w.x, y, w.z)); }`,
     fragmentShader: GLSL_COMMUN + /* glsl */ `
       varying vec3 vM; varying float vH; varying vec3 vN; uniform vec3 couleur; uniform float emis;
       void main() {

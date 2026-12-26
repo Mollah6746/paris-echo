@@ -109,6 +109,8 @@ export class Vehicule {
     this.glisse += this.glisseVitesse * dt;
 
     this.gererVitesse(dt, cmd);
+    // En côte on peine, en descente on file ; à l'arrêt la voiture ne recule pas.
+    if (this.repere.pente && Math.abs(this.vitesse) > 2) this.vitesse -= 9.81 * C.pente * this.repere.pente * Math.cos(this.trajectoire - this.repere.cap) * dt;
 
     this.x += Math.sin(this.trajectoire) * this.vitesse * dt;
     this.z += Math.cos(this.trajectoire) * this.vitesse * dt;
