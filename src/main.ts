@@ -1,12 +1,17 @@
+import { CONFIG, type Qualite } from './config';
 import { Clavier } from './interface/clavier';
 import { Jeu } from './jeu';
 
 const el = (id: string) => document.getElementById(id)!;
 
 function demarrer() {
-  const jeu = new Jeu(el('jeu'));
-  const clavier = new Clavier();
   const options = new URLSearchParams(location.search);
+  const demandee = options.get('qualite') ?? '';
+  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne');
+  const clavier = new Clavier();
+  const compteur = options.has('ips') ? el('ips') : null;
+  if (compteur) compteur.hidden = false;
+  let images = 0, depuis = performance.now();
   jeu.commandes = () => clavier.lire();
   jeu.automatique = options.has('auto');
 
@@ -31,6 +36,11 @@ function demarrer() {
       if (conduite > 9) el('aide').classList.add('efface');
     }
     jeu.dessiner(enPause ? 0 : dt);
+    images++;
+    if (compteur && t - depuis > 500) {
+      compteur.textContent = `${Math.round((images * 1000) / (t - depuis))} images/s, GPU ${jeu.rendu.tempsGpu.toFixed(1)} ms, définition ${Math.round(jeu.rendu.echelle * 100)} %`;
+      images = 0; depuis = t;
+    }
   };
   // ?manuel : la boucle est pilotée par l'outil de captures.
   if (options.has('manuel')) (window as unknown as { jeu: Jeu }).jeu = jeu;

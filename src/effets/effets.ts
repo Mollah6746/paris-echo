@@ -2,13 +2,18 @@ import { Group, Vector3 } from 'three';
 import { borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
 import type { Voiture } from '../voiture/voiture';
-import { Etincelles, Fumee, Traces } from './particules';
+import { humidite } from '../rendu/textures';
+import { Fumee, Traces, Traits } from './particules';
 
 /** Relie la conduite aux effets : fumée, traces et étincelles. */
 export class Effets {
   readonly groupe = new Group();
   private readonly fumee: Fumee;
-  private readonly etincelles = new Etincelles();
+  private readonly etincelles = new Traits('vec3(5., 3.4, 1.7)', 'vec3(3., .7, .1)', .020, .022, 14, 2.3);
+  private readonly gouttes = new Traits('vec3(.62, .70, .92)', 'vec3(.16, .20, .34)', .013, .011, 11, 2.2);
+  private readonly embruns: Fumee;
+  private resteGouttes = 0;
+  private resteEmbruns = 0;
   private readonly traces: Traces;
   private readonly p = new Vector3();
   private reste = 0;
@@ -17,6 +22,8 @@ export class Effets {
   constructor(neon: number) {
     this.fumee = new Fumee(neon);
     this.traces = new Traces(neon);
+    this.embruns = new Fumee(neon, true);
+    this.groupe.add(this.embruns.maillage, this.gouttes.maillage);
     this.groupe.add(this.fumee.maillage, this.etincelles.maillage, this.traces.maillage);
   }
 
@@ -60,6 +67,31 @@ export class Effets {
         this.etincelles.emettre(p, vx * .6 + ex * 4, 2.2, vz * .6 + ez * 4, 7);
       }
     }
+    // Eau soulevée par les roues : un voile permanent, une gerbe dans les flaques
+    if (v.vitesse > 9) {
+      const f = borner(v.vitesse / 60, 0, 1.2);
+      voiture.positionRoue(true, 1, p);
+      const flaque = Math.max(0, humidite(p.x, p.z) - .47) * 7;
+      this.resteEmbruns += dt * 46 * f;
+      this.resteGouttes += dt * (70 * f + 260 * f * Math.min(flaque, 1));
+      const cos = Math.cos(voiture.groupe.rotation.y), sin = Math.sin(voiture.groupe.rotation.y);
+      while (this.resteEmbruns > 1) {
+        this.resteEmbruns--;
+        const s = Math.random() < .5 ? 1 : -1, t = Math.random() * dt;
+        voiture.positionRoue(true, s, p);
+        p.x -= vx * t; p.z -= vz * t;
+        this.embruns.emettre(p, vx * .42 + cos * s * 1.2, vz * .42 - sin * s * 1.2, .10 + .16 * f);
+      }
+      while (this.resteGouttes > 1) {
+        this.resteGouttes--;
+        const s = Math.random() < .5 ? 1 : -1, t = Math.random() * dt, large = 1.4 + 4.5 * Math.min(flaque, 1) * Math.random();
+        voiture.positionRoue(Math.random() < .7, s, p);
+        p.x -= vx * t; p.z -= vz * t; p.y = .06 + Math.random() * .2;
+        this.gouttes.emettre(p, vx * .5 + cos * s * large, 1.3 + Math.random() * 2.2 * (1 + flaque * .5), vz * .5 - sin * s * large, 2);
+      }
+    }
+    this.embruns.mettreAJour(dt);
+    this.gouttes.mettreAJour(dt);
     this.fumee.mettreAJour(dt);
     this.etincelles.mettreAJour(dt);
   }

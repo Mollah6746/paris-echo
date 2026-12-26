@@ -1,66 +1,94 @@
-// Captures reproductibles : node outils/captures.mjs [vue ...] ; sans argument, toutes les vues.
+// Captures reproductibles et coût de chaque image :
+//   node outils/captures.mjs [--qualite=moyenne] [--mesure] [vue ...]
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
 const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-/** t : secondes simulées ; cam : [côté, hauteur, avant] et cible, dans le repère de la voiture. */
+/** d : départ sur le circuit ; v : vitesse ; t : secondes simulées ; cmd : commandes ; cam/cible : repère voiture. */
 const VUES = {
-  'avant': { t: 0, cam: [3.1, 1.15, 5.0], cible: [0, .5, .3], champ: 38 },
-  'profil': { t: 0, cam: [6.6, .95, .1], cible: [0, .58, 0], champ: 40 },
-  'arriere': { t: 0, cam: [-2.7, 1.35, -5.2], cible: [0, .55, -.2], champ: 40 },
-  'depart': { t: 0.9, hud: 1 },
-  'vitesse': { t: 4.6, hud: 1 },
-  'drift': { drift: 1.0, hud: 1 },
-  'drift-cote': { drift: 0.9, cam: [5.2, 1.0, 3.6], cible: [0, .6, -.6], champ: 50 },
-  'nitro': { t: 1.2, nitro: 1, hud: 1 },
+  'arret': { d: -14, t: 1.2, cam: [3.5, 1.25, -5.9], cible: [-.75, .85, 1.2], champ: 50 },
+  'vitesse': { d: -100, v: 66, t: 1.0, auto: 1, hud: 1 },
+  'drift': { d: -72, e: -4.5, v: 46, t: 1.0, cap: .24, cmd: { gaz: 1, drift: true, direction: 0 }, amorce: -1, hud: 1 },
+  'nitro': { d: -88, v: 60, t: .42, auto: 1, force: { nitro: true }, nitro: 1, hud: 1 },
+  'poupe': { d: -14, t: 1.2, cam: [-1.7, 1.15, -4.9], cible: [0, .55, -.5], champ: 40 },
+  'avant': { d: -14, t: .1, cam: [3.1, 1.15, 5.0], cible: [0, .5, .3], champ: 42 },
+  'dessus': { d: 20, t: .1, cam: [-2.6, 2.7, -4.6], cible: [0, .7, .2], champ: 45 },
+  'vitrines': { d: -40, t: .1, cam: [-3, 1.7, -4], cible: [16, 3.2, 9], champ: 62 },
+  'seine': { d: 10, t: .1, cam: [1, 2.6, -8], cible: [-22, 2.6, 26], champ: 62 },
+  'virage': { d: 210, v: 40, t: 1, auto: 1, hud: 1 },
 };
-const demandees = process.argv.slice(2);
+const args = process.argv.slice(2), option = (n) => args.find((a) => a.startsWith(`--${n}`));
+const demandees = args.filter((a) => !a.startsWith('--'));
 const vues = Object.entries(VUES).filter(([n]) => !demandees.length || demandees.includes(n));
+const qualite = option('qualite')?.split('=')[1] ?? 'moyenne';
 
 mkdirSync('captures', { recursive: true });
-const serveur = await createServer({ server: { port: 0 }, logLevel: 'error' });
+const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
 const navigateur = await puppeteer.launch({
   executablePath: CHROME, headless: true,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--window-size=1600,900'],
-  defaultViewport: { width: 1600, height: 900 },
+  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
+  defaultViewport: { width: 1920, height: 1080 },
 });
 let echec = false;
 try {
   const page = await navigateur.newPage();
-  page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) { echec ||= m.type() === 'error'; console.log(`[${m.type()}]`, m.text().slice(0, 1500)); } });
+  page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) { echec ||= m.type() === 'error'; console.log(`[${m.type()}]`, m.text().slice(0, 1200)); } });
   page.on('pageerror', (e) => { echec = true; console.log('[exception]', e.message); });
-  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&auto`);
-  await page.waitForFunction('window.jeu', { timeout: 20000 });
-  console.log('GPU :', await page.evaluate(() => {
-    const g = window.jeu.rendu.gl.getContext(), e = g.getExtension('WEBGL_debug_renderer_info');
-    return e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : '?';
-  }));
+  const t0 = Date.now();
+  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&qualite=${qualite}`);
+  await page.waitForFunction('window.jeu', { timeout: 30000 });
+  console.log(`chargement ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const [nom, vue] of vues) {
     await page.evaluate((v) => {
-      const j = window.jeu;
+      const j = window.jeu, a = j.vehicule;
       document.getElementById('tableau').style.display = v.hud ? '' : 'none';
+      document.getElementById('aide').style.display = 'none';
       j.cameraAuto = true;
-      j.replacer(j.piste.longueur - 8);
-      j.vehicule.nitro = v.nitro ? 1 : 0;
-      j.avancer(v.t ?? 0.02);
-      if (v.drift) for (let i = 0; i < 3600 && j.vehicule.tempsDrift < v.drift; i++) j.avancer(1 / 60);
+      j.automatique = !!v.auto;
+      j.replacer((j.piste.longueur + v.d) % j.piste.longueur, v.e ?? 0);
+      a.vitesse = v.v ?? 0;
+      a.nitro = v.nitro ?? .55;
+      const neutre = { direction: 0, gaz: 0, frein: 0, drift: false, nitro: false };
+      let i = 0;
+      j.commandes = () => { i++; return { ...neutre, ...v.cmd, ...(v.amorce && i < 30 ? { direction: v.amorce } : {}) }; };
+      // Laisse la caméra atteindre son régime avant l'action
+      if (v.v) { const c = j.commandes; j.automatique = true; const d = a.repere.distance; j.replacer(d - v.v * .8, v.e ?? 0); a.vitesse = v.v; j.avancer(.8); j.commandes = c; j.automatique = !!v.auto; i = 0; a.trajectoire += v.cap ?? 0; }
+      const nitro = v.force?.nitro;
+      if (nitro) { j.automatique = false; j.commandes = () => ({ ...neutre, gaz: 1, nitro: true }); }
+      j.avancer(v.t);
       if (v.cam) {
-        j.cameraAuto = false;
         const g = j.voiture.groupe, c = j.vue.camera;
+        j.cameraAuto = false;
         c.position.copy(g.localToWorld(g.position.clone().set(...v.cam)));
         c.up.set(0, 1, 0);
         c.lookAt(g.localToWorld(g.position.clone().set(...v.cible)));
         c.fov = v.champ;
         c.updateProjectionMatrix();
+        c.updateMatrixWorld();
+        j.avancer(.034);
       }
-      j.dessiner(1 / 60);
+      return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
     }, vue);
-    // toDataURL juste après le dessin : le tampon WebGL n'est pas conservé.
-    if (vue.hud) await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => { window.jeu.dessiner(0); requestAnimationFrame(r); })));
+    await new Promise((r) => setTimeout(r, 250)); // fondus de l'interface
     await page.screenshot({ path: `captures/${nom}.png` });
-    console.log('ok', nom);
+    let mesure = '';
+    if (option('mesure')) {
+      const m = await page.evaluate(() => {
+        const j = window.jeu, R = j.rendu, g = R.gl.getContext(), px = new Uint8Array(4);
+        R.adaptatif = false;
+        const image = () => { j.mettreAJour(0); j.dessiner(0); };
+        for (let i = 0; i < 20; i++) image();
+        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+        const a = performance.now();
+        for (let i = 0; i < 150; i++) image();
+        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+        return { ms: (performance.now() - a) / 150, appels: R.gl.info.render.calls, tri: R.gl.info.render.triangles };
+      });
+      mesure = `${m.ms.toFixed(1)} ms = ${(1000 / m.ms).toFixed(0)} images/s à 100 % (${m.appels} appels, ${(m.tri / 1000).toFixed(0)} k triangles)`;
+    }
+    console.log(nom.padEnd(9), mesure || 'ok');
   }
 } finally {
   await navigateur.close();

@@ -5,7 +5,7 @@ import { borner, lisser } from '../coeur/maths';
 export type Ligne = ReadonlyArray<readonly [z: number, x: number, y: number]>;
 export type Surface = (u: number, z: number, cible: Vector3) => Vector3;
 
-export const ROUES = { zAvant: 1.36, zArriere: -1.34, rayonAvant: 0.345, rayonArriere: 0.365, xAvant: 0.835, xArriere: 0.84 };
+export const ROUES = { zAvant: 1.36, zArriere: -1.34, rayonAvant: 0.345, rayonArriere: 0.365, xAvant: 0.835, xArriere: 0.80 };
 export const NEZ = 2.28, POUPE = -2.22;
 
 /** Interpolation cubique monotone d'une ligne de carrosserie : lisse, sans bosses parasites. */
@@ -30,11 +30,12 @@ function lire(ligne: Ligne, z: number, k: 1 | 2): number {
 
 /** Tend une surface sur plusieurs lignes ; u va de 0 (première) à lignes.length - 1. */
 function tendre(lignes: Ligne[], cintrage: (x: number, z: number) => number): Surface {
-  const n = lignes.length;
+  const n = lignes.length, versAxe = lignes[n - 1][0][1] === 0;
   return (u, z, cible) => {
     const i = Math.min(Math.floor(u), n - 2), t = u - i;
     const lu = (j: number, k: 1 | 2) => {
       if (j < 0) return 2 * lire(lignes[0], z, k) - lire(lignes[1], z, k);
+      if (j >= n && !versAxe) return 2 * lire(lignes[n - 1], z, k) - lire(lignes[n - 2], z, k);
       // Au-delà de l'axe : symétrie, pour un raccord parfaitement lisse.
       if (j >= n) return k === 1 ? -lire(lignes[2 * (n - 1) - j], z, k) : lire(lignes[2 * (n - 1) - j], z, k);
       return lire(lignes[j], z, k);
@@ -49,7 +50,7 @@ function tendre(lignes: Ligne[], cintrage: (x: number, z: number) => number): Su
 }
 
 // --- Lignes de caisse, du bas de porte vers l'axe du capot
-const bas: Ligne = [[2.28, .60, .17], [2.1, .80, .15], [1.75, .90, .15], [1.36, .93, .16], [.9, .90, .16], [.3, .875, .16], [-.4, .875, .17], [-.9, .92, .17], [-1.34, .95, .18], [-1.8, .92, .22], [-2.1, .86, .30], [-2.22, .82, .34]];
+const bas: Ligne = [[2.28, .60, .17], [2.1, .80, .15], [1.75, .90, .15], [1.36, .93, .16], [.9, .90, .16], [.3, .875, .16], [-.4, .875, .17], [-.9, .92, .17], [-1.34, .95, .18], [-1.8, .92, .30], [-2.1, .85, .42], [-2.22, .80, .46]];
 const flanc: Ligne = [[2.28, .69, .27], [2.1, .87, .30], [1.75, .955, .35], [1.36, .985, .42], [.9, .955, .40], [.3, .905, .37], [-.4, .90, .39], [-.9, .955, .45], [-1.34, 1.005, .50], [-1.8, .99, .51], [-2.1, .94, .52], [-2.22, .90, .52]];
 const epaule: Ligne = [[2.28, .69, .37], [2.1, .87, .46], [1.75, .945, .60], [1.36, .965, .745], [.9, .935, .72], [.3, .885, .69], [-.4, .885, .72], [-.9, .94, .785], [-1.34, .985, .845], [-1.8, .97, .845], [-2.1, .925, .825], [-2.22, .89, .80]];
 const aile: Ligne = [[2.28, .54, .405], [2.1, .67, .515], [1.75, .74, .675], [1.36, .79, .81], [.9, .775, .79], [.3, .76, .755], [-.4, .76, .79], [-.9, .79, .865], [-1.34, .81, .93], [-1.8, .80, .92], [-2.1, .77, .89], [-2.22, .74, .865]];
@@ -62,7 +63,14 @@ const cintrageCaisse = (x: number, z: number) => {
   return -0.42 * r * lisser(1.35, 2.28, z) + 0.16 * r * lisser(-1.7, -2.22, z);
 };
 export const surfaceBas = tendre([bas, flanc], cintrageCaisse);
-export const surfaceFlanc = tendre([flanc, epaule], cintrageCaisse);
+const flancTendu = tendre([flanc, epaule], cintrageCaisse);
+/** Flanc creusé entre les ailes, avec une nervure : c'est lui qui accroche les reflets de profil. */
+export const surfaceFlanc: Surface = (u, z, cible) => {
+  flancTendu(u, z, cible);
+  const portes = lisser(-1.25, -.45, z) * lisser(1.25, .55, z), v = borner(u, 0, 1);
+  cible.x -= (.012 + .050 * portes) * Math.sin(Math.PI * v ** .8) - .016 * portes * Math.exp(-(((v - .80) / .09) ** 2));
+  return cible;
+};
 export const surfaceDessus = tendre([epaule, aile, capot, axe], cintrageCaisse);
 
 // --- Bulle vitrée
@@ -108,6 +116,57 @@ export function mailler(s: Surface, uMax: number, zA: number, zB: number, nu: nu
     const P = g.attributes.position, N = g.attributes.normal;
     for (let i = 0; i < P.count; i++) P.setXYZ(i, P.getX(i) + N.getX(i) * ecart, P.getY(i) + N.getY(i) * ecart, P.getZ(i) + N.getZ(i) * ecart);
   }
+  return g;
+}
+
+/**
+ * Poupe sculptée : becquet, gorge lumineuse, bouclier galbé puis retour sous la caisse.
+ * a va de -1 à 1 sur la largeur, v de 0 (coffre) à 1 (bas du bouclier).
+ */
+const PROFIL_POUPE: ReadonlyArray<readonly [number, number]> = [[0, 0], [.05, .045], [.12, .05], [.17, .01], [.20, -.055], [.32, -.05], [.36, .02], [.42, .085], [.56, .105], [.72, .085], [.86, .03], [1, -.06]];
+export function poupe(a: number, v: number, cible: Vector3) {
+  const r = Math.abs(a), cote = a < 0 ? -1 : 1;
+  surfaceDessus(3 * (1 - r), POUPE, cible);
+  const bas = .345 + .115 * r ** 3, haut = cible.y, y = haut + (bas - haut) * v;
+  let i = 0;
+  while (i < PROFIL_POUPE.length - 2 && v > PROFIL_POUPE[i + 1][0]) i++;
+  const [v0, o0] = PROFIL_POUPE[i], [v1, o1] = PROFIL_POUPE[i + 1];
+  const t = lisser(v0, v1, v), relief = (o0 + (o1 - o0) * t) * (1 - r ** 7);
+  // Le bord suit exactement la tranche des flancs.
+  const bord = y > .52 ? .89 + (.80 - y) / .28 * .012 : .902 - (.52 - y) / .06 * .10;
+  const x = cible.x / .89 * bord;
+  return cible.set(x * cote, y, POUPE + cintrageCaisse(x, POUPE) - relief);
+}
+export function maillerPoupe(v0: number, v1: number, nv: number): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], n = 64;
+  for (let j = 0; j <= nv; j++) for (let i = 0; i <= n; i++) {
+    poupe((i / n) * 2 - 1, v0 + ((v1 - v0) * j) / nv, p);
+    pos.push(p.x, p.y, p.z);
+  }
+  for (let j = 0; j < nv; j++) for (let i = 0; i < n; i++) {
+    const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+/** Filet lumineux posé sur la poupe, de a0 à a1, à la hauteur v. */
+export function filetPoupe(a0: number, a1: number, v: number, epaisseur: number, montee = 0): BufferGeometry {
+  const pos: number[] = [], idx: number[] = [], n = 48;
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n;
+    poupe(a, v + montee * a * a, p);
+    const e = epaisseur * .5 * borner(Math.min(i, n - i) / 4 + .3, 0, 1);
+    pos.push(p.x, p.y + e, p.z - .012, p.x, p.y - e, p.z - .012);
+  }
+  for (let i = 0; i < n; i++) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
   return g;
 }
 

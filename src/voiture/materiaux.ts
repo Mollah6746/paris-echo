@@ -1,5 +1,57 @@
-import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial } from 'three';
+import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector3, Vector4 } from 'three';
+import { COMMUN, GLSL_COMMUN } from '../monde/commun';
 import { ROUES } from './surface';
+
+/** Lampadaires les plus proches, dans le repère de la voiture (w = intensité), et position de la caméra. */
+export const LAMPES_CAISSE = { lampesCaisse: { value: [new Vector4(), new Vector4(), new Vector4()] }, cameraCaisse: { value: new Vector3() } };
+
+/**
+ * Lampadaires reflétés dans la peinture. Une source ponctuelle y dessinerait un rond : on la
+ * traite comme un tube parallèle à la voiture, donc le reflet file le long des courbes.
+ */
+function filer(m: MeshPhysicalMaterial, force: number) {
+  const avant = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    avant.call(m, s, r);
+    Object.assign(s.uniforms, LAMPES_CAISSE);
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPf, vNf;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPf = position; vNf = normal;');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPf, vNf; uniform vec4 lampesCaisse[3]; uniform vec3 cameraCaisse;')
+      .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
+        vec3 nf = normalize(vNf);
+        vec2 nt = normalize(nf.xy + 1e-4), vt = normalize(cameraCaisse.xy - vPf.xy + vec2(0., .8));
+        for (int i = 0; i < 3; i++) {
+          vec2 lt = normalize(lampesCaisse[i].xy - vPf.xy);
+          float k = max(dot(nt, normalize(lt + vt)), 0.), dz = (vPf.z - lampesCaisse[i].z) / 3.2;
+          totalEmissiveRadiance += vec3(1., .42, .12) * (pow(k, 220.) * .55 + pow(k, 26.) * .045) * exp(-dz * dz) * lampesCaisse[i].w * (1. - nf.z * nf.z) * ${force.toFixed(2)};
+        }`);
+  };
+  // Clé distincte : sans elle, three.js réutiliserait le programme d'un matériau différent.
+  m.customProgramCacheKey = () => `filer${force}${m.name}`;
+  return m;
+}
+
+/** Reflet de la voiture dans la chaussée : même géométrie, retournée, qui s'efface avec la profondeur. */
+export function materiauReflet(couleur: number, emis: number) {
+  return new ShaderMaterial({
+    transparent: true, side: DoubleSide,
+    uniforms: { ...COMMUN, couleur: { value: new Color(couleur) }, emis: { value: emis } },
+    vertexShader: GLSL_COMMUN + `varying vec3 vM; varying float vH; varying vec3 vN;
+      void main() { vec4 w = modelMatrix * vec4(position, 1.); vM = w.xyz; vH = -w.y; vN = normal; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: GLSL_COMMUN + /* glsl */ `
+      varying vec3 vM; varying float vH; varying vec3 vN; uniform vec3 couleur; uniform float emis;
+      void main() {
+        if (vH < .0) discard;
+        // Le grain de la route hache le reflet en traits verticaux
+        float g = hash(vec3(floor(gl_FragCoord.x / 3.), floor(gl_FragCoord.y / 26. + hash(vec3(floor(gl_FragCoord.x / 3.))) * 3.), 1.));
+        vec3 c = couleur * (emis + (lumiere(vM.xz) * .36 + vec3(.050, .060, .115)) * (.55 + .45 * abs(vN.x)));
+        float a = exp(-vH * ${emis > 0 ? '.75' : '1.0'}) * (.62 + .38 * g) * ${emis > 0 ? '.62' : '.80'};
+        gl_FragColor = vec4(c, a);
+      }`,
+  });
+}
 
 /** Arrondit les passages de roue au pixel près et dessine joints, prises d'air et bas de caisse. */
 function detailler(m: MeshPhysicalMaterial) {
@@ -22,6 +74,8 @@ function detailler(m: MeshPhysicalMaterial) {
           if (distance(cote, vec2(${ROUES.zAvant.toFixed(3)}, ${ROUES.rayonAvant.toFixed(3)})) < ${(ROUES.rayonAvant + 0.02).toFixed(3)}) discard;
           if (distance(cote, vec2(${ROUES.zArriere.toFixed(3)}, ${ROUES.rayonArriere.toFixed(3)})) < ${(ROUES.rayonArriere + 0.022).toFixed(3)}) discard;
         }
+        // Bas de caisse échancré derrière la roue : le pneu arrière reste visible
+        if (abs(vCaisse.x) > .74 && vCaisse.z < -1.45 && vCaisse.y < .515) discard;
         float sombre = 0., joint = 0.;
         // Bas de caisse en carbone
         sombre = 1. - interieur(vCaisse.y - .235 - .05 * smoothstep(.9, -.9, cote.x));
@@ -47,10 +101,12 @@ function detailler(m: MeshPhysicalMaterial) {
           float ouie = min(.075 - abs(o.x), .17 - abs(o.y + o.x * .8));
           sombre = max(sombre, interieur(ouie) * step(.35, fract(o.y * 17.)));
         }
-        // Bandeau arrière noir, encadré par la peinture
-        if (vCaisse.z < -1.98) {
-          vec2 q = abs(vec2(vCaisse.x, vCaisse.y - .575)) - vec2(.80 - .25 * (vCaisse.y - .575), .20);
-          sombre = max(sombre, 1. - interieur(length(max(q + .05, 0.)) - .05));
+        if (vCaisse.z < -2.02 && vCaisse.y < .60) {
+          // Bouclier : logements d'échappement et ouïes verticales derrière les roues
+          vec2 q = vec2(abs(vCaisse.x) - .34, vCaisse.y - .425);
+          sombre = max(sombre, 1. - interieur(length(q / vec2(1.55, 1.)) - .078));
+          vec2 o = vec2(abs(vCaisse.x) - .735 - (vCaisse.y - .5) * .25, vCaisse.y - .545);
+          sombre = max(sombre, 1. - interieur(max(abs(o.x) - .020, abs(o.y) - .075)));
         }
         float noirci = max(sombre, joint);`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006, .007, .010), noirci);')
@@ -69,19 +125,21 @@ export const lumineux = (couleur: number, force: number) => {
 
 export function creerMateriaux(peinture: number, neon: number) {
   const caisse = new MeshPhysicalMaterial({
-    color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.5,
+    color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .95, name: 'caisse',
   });
   detailler(caisse);
+  filer(caisse, 1);
   return {
     caisse,
-    toit: new MeshPhysicalMaterial({ color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: 1.5 }),
-    vitre: new MeshPhysicalMaterial({ color: 0x03050a, metalness: 0, roughness: 0.04, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 1.5 }),
+    toit: filer(new MeshPhysicalMaterial({ color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .8 }), .55),
+    vitre: filer(new MeshPhysicalMaterial({ color: 0x03050a, metalness: 0, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: .7 }), .35),
     carbone: new MeshStandardMaterial({ color: 0x07080c, metalness: 0.3, roughness: 0.42, side: DoubleSide }),
     gomme: new MeshStandardMaterial({ color: 0x08090b, roughness: 0.72 }),
     jante: new MeshStandardMaterial({ color: 0x5a6274, metalness: 0.95, roughness: 0.26, envMapIntensity: 1.6 }),
+    chaleur: lumineux(0xff5a1a, .10),
     disque: new MeshStandardMaterial({ color: 0x33363d, metalness: 0.9, roughness: 0.4 }),
     phare: lumineux(0xdcecff, 5),
-    feu: lumineux(0xff1430, 2.2),
+    feu: lumineux(0xff1430, 3.4),
     neon: lumineux(neon, 3),
     halo: creerHaloSol(neon),
     flamme: creerFlamme(),
@@ -105,7 +163,7 @@ function creerHaloSol(neon: number) {
         float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.);
         float bord = smoothstep(1.5, 0., length(p / vec2(2.6, 3.9)) * 1.5);
         float lueur = (.95 * exp(-abs(d - .12) * 4.2) + .30 * exp(-max(d, 0.) * 1.7)) * bord;
-        float ombre = smoothstep(.35, -.35, d) * .92;
+        float ombre = smoothstep(.22, -.35, d) * .80;
         gl_FragColor = vec4(couleur * lueur * force, ombre);
       }`,
   });
@@ -144,19 +202,21 @@ function creerFaisceau() {
     transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide,
     uniforms: { force: { value: 1 } },
     vertexShader: /* glsl */ `
-      varying float vT; varying float bord;
+      varying float vT, vFondu; varying float bord;
       void main() {
         vT = uv.y;
         vec4 m = modelViewMatrix * vec4(position, 1.);
+        // S'efface au ras du sol et tout près de la caméra : aucune arête visible
+        vFondu = smoothstep(.0, .7, (modelMatrix * vec4(position, 1.)).y) * smoothstep(1., 6., -m.z);
         bord = abs(dot(normalize(normalMatrix * normal), normalize(-m.xyz)));
         gl_Position = projectionMatrix * m;
       }`,
     fragmentShader: /* glsl */ `
-      varying float vT; varying float bord; uniform float force;
+      varying float vT, vFondu; varying float bord; uniform float force;
       void main() {
         float t = clamp(vT, 0., 1.);
-        float a = pow(1. - t, 2.2) * smoothstep(.0, .55, bord) * smoothstep(0., .04, t);
-        gl_FragColor = vec4(vec3(.62, .78, 1.) * a * .045 * force, 1.);
+        float a = clamp(vFondu, 0., 1.) * pow(1. - t, 2.2) * smoothstep(.0, .55, bord) * smoothstep(0., .04, t);
+        gl_FragColor = vec4(vec3(.62, .78, 1.) * a * .030 * force, 1.);
       }`,
   });
 }

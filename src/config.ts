@@ -2,6 +2,7 @@
  * Tous les réglages du jeu, au même endroit.
  * Unités : mètres, secondes, radians. Une vitesse de 10 m/s = 36 km/h.
  */
+export type Qualite = 'basse' | 'moyenne' | 'haute';
 const deg = (d: number) => (d * Math.PI) / 180;
 
 export const CONFIG = {
@@ -136,20 +137,29 @@ export const CONFIG = {
   ambiance: {
     densiteBrume: 0.0052,
     espacementLampadaires: 26,
-    lampadairesReels: 5,
+    /** Lampadaires dont le reflet détaillé est calculé sur la route. */
+    lampesReflechies: 5,
+    pluie: 0.9,
+  },
+
+  /** echelleMin : plancher de définition ; en dessous, on perd des images plutôt que de la netteté. */
+  qualites: {
+    basse: { densitePixelsMax: 1, anticrenelage: 0, echelleMin: 0.65, flou: false, refletVoiture: false, pluie: 350 },
+    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900 },
+    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600 },
   },
 
   rendu: {
     exposition: 1.12,
-    bloomForce: 0.42,
-    bloomRayon: 0.62,
+    bloomForce: 0.16,
+    bloomRayon: 0.9,
     bloomSeuil: 1.0,
     vignettage: 0.42,
-    /** Densité de pixels maximale : au-delà, le coût grimpe sans gain visible. */
-    densitePixelsMax: 1.5,
-    anticrenelage: 4,
-    /** Au-delà de cette durée moyenne d'image (s), la définition baisse, jusqu'à echelleMin. */
+    flouVitesse: 0.055,
+    /** Durée GPU (ms) au-delà de laquelle la définition baisse, et en deçà de laquelle elle remonte. */
+    gpuMax: 14.8,
+    gpuConfort: 11.5,
+    /** Repli sans mesure GPU : durée moyenne d'image (s). */
     imageMax: 1 / 54,
-    echelleMin: 0.6,
   },
 } as const;

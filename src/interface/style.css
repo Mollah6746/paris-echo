@@ -21,12 +21,14 @@ canvas { display: block; touch-action: none; }
 #aide.efface { opacity: 0; }
 kbd { font: inherit; color: var(--texte); padding: 2px 7px; margin-left: 12px; background: #1b2a58; border-radius: 4px; }
 kbd:first-child, kbd:nth-child(2) { margin-left: 0; }
-#pause { display: grid; place-items: center; background: #050918b8; backdrop-filter: blur(7px); }
+#pause { display: grid; place-items: center; background: #050918d9; }
 #pause[hidden], #erreur[hidden] { display: none; }
 #pause div { text-align: center; }
 #pause h1 { font-size: 64px; font-style: italic; font-weight: 600; margin-bottom: 20px; }
 button { font: inherit; font-size: 18px; color: #04101c; background: var(--neon); border: 0; padding: 12px 30px; transform: skewX(-12deg); cursor: pointer; }
 button:hover { background: #fff; }
 button:focus-visible { outline: 3px solid var(--ambre); outline-offset: 4px; }
+#ips { position: absolute; top: 14px; left: 18px; font-size: 14px; font-variant-numeric: tabular-nums; background: #050918c4; padding: 4px 10px; border-radius: 5px; }
+#ips[hidden] { display: none; }
 #erreur { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; background: #060b1f; }
 @media (max-width: 760px) { #aide { display: none; } #vitesse { font-size: 54px; } }

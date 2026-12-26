@@ -113,11 +113,14 @@ export class Piste {
 }
 
 /** Circuit d'essai de l'étape 1 : grandes courbes, épingle, enchaînement gauche-droite. */
+/** Le quai longe toute la ligne droite, côté droit (x négatif). */
+export const SEINE = { rive: -17.6, autreRive: -132, niveau: -1.6, pont: 62, pontDemi: 7 };
+
 export const PISTE_ESSAI: DefinitionPiste = {
   nom: 'Piste d’essai',
   largeur: 17,
   points: [
-    [0, 0], [0, 130], [28, 212], [108, 245], [185, 205], [205, 125], [250, 62], [330, 48],
-    [388, -12], [368, -95], [290, -125], [215, -92], [150, -112], [118, -188], [48, -212], [0, -130],
+    [0, 0], [0, 155], [30, 236], [108, 268], [184, 222], [205, 132], [250, 62], [330, 48],
+    [388, -12], [368, -95], [290, -125], [215, -92], [150, -112], [118, -202], [46, -230], [0, -150],
   ],
 };

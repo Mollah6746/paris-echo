@@ -5,7 +5,7 @@ import type { Vehicule } from '../conduite/vehicule';
 
 /** Caméra de poursuite : recule et élargit avec la vitesse, pivote en drift, vibre à fond. */
 export class CameraPoursuite {
-  readonly camera = new PerspectiveCamera(CONFIG.camera.champ, 1, 0.1, 900);
+  readonly camera = new PerspectiveCamera(CONFIG.camera.champ, 1, 0.2, 620);
   private cap = 0;
   private distance: number = CONFIG.camera.distance;
   private champ: number = CONFIG.camera.champ;

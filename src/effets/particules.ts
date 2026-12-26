@@ -17,7 +17,7 @@ export class Fumee {
   private suivant = 0;
   private readonly geo = new InstancedBufferGeometry();
 
-  constructor(neon: number) {
+  constructor(neon: number, brume = false) {
     const plan = new PlaneGeometry(1, 1);
     this.geo.index = plan.index;
     this.geo.setAttribute('position', plan.attributes.position);
@@ -45,7 +45,7 @@ export class Fumee {
           float d = texture2D(t, q).r * a;
           if (d < .004) discard;
           float pres = exp(-max(haut, 0.) * 1.5) * (1. - age * .7);
-          vec3 c = vec3(.17, .19, .27) + neon * pres * .6 + vec3(.20, .10, .035) * smoothstep(.4, 2.6, haut);
+          vec3 c = ${brume ? 'vec3(.20, .22, .30) + neon * pres * .22 + vec3(.13, .066, .024)' : 'vec3(.17, .19, .27) + neon * pres * .6 + vec3(.20, .10, .035) * smoothstep(.4, 2.6, haut)'};
           gl_FragColor = vec4(c, d);
         }`,
     }));
@@ -81,8 +81,8 @@ export class Fumee {
   }
 }
 
-/** Étincelles : traits étirés dans le sens de leur vitesse. */
-export class Etincelles {
+/** Étincelles et gouttes : traits étirés dans le sens de leur vitesse. */
+export class Traits {
   readonly maillage: Mesh;
   private readonly n = 220;
   private readonly pos = new Float32Array(this.n * 3);
@@ -91,7 +91,7 @@ export class Etincelles {
   private suivant = 0;
   private readonly geo = new InstancedBufferGeometry();
 
-  constructor() {
+  constructor(chaud: string, froid: string, largeur: number, trainee: number, private readonly gravite: number, private readonly declin: number) {
     const plan = new PlaneGeometry(1, 1);
     this.geo.index = plan.index;
     this.geo.setAttribute('position', plan.attributes.position);
@@ -105,13 +105,13 @@ export class Etincelles {
         attribute vec3 place, vitesse; attribute float vie; varying float v; varying vec2 q;
         void main() {
           v = vie; q = position.xy * 2.;
-          vec4 a = viewMatrix * vec4(place, 1.), b = viewMatrix * vec4(place - vitesse * .028, 1.);
+          vec4 a = viewMatrix * vec4(place, 1.), b = viewMatrix * vec4(place - vitesse * ${trainee}, 1.);
           vec2 d = normalize(a.xy - b.xy + 1e-5);
           vec4 p = mix(b, a, position.x + .5);
-          p.xy += vec2(-d.y, d.x) * position.y * .038 * step(.001, vie);
+          p.xy += vec2(-d.y, d.x) * position.y * ${largeur} * step(.001, vie);
           gl_Position = projectionMatrix * p;
         }`,
-      fragmentShader: 'varying float v; varying vec2 q; void main() { gl_FragColor = vec4(mix(vec3(3., .7, .1), vec3(5., 3.4, 1.7), v) * v * (1. - abs(q.y)) * smoothstep(-1., .6, q.x), 1.); }',
+      fragmentShader: `varying float v; varying vec2 q; void main() { gl_FragColor = vec4(mix(${froid}, ${chaud}, v) * v * (1. - abs(q.y)) * smoothstep(-1., .6, q.x), 1.); }`,
     }));
     this.maillage.frustumCulled = false;
     this.maillage.renderOrder = 5;
@@ -127,8 +127,8 @@ export class Etincelles {
   mettreAJour(dt: number) {
     for (let i = 0; i < this.n; i++) {
       if (this.vie[i] <= 0) continue;
-      this.vie[i] = Math.max(0, this.vie[i] - dt * 2.3);
-      this.vit[i * 3 + 1] -= 14 * dt;
+      this.vie[i] = Math.max(0, this.vie[i] - dt * this.declin);
+      this.vit[i * 3 + 1] -= this.gravite * dt;
       for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vit[i * 3 + k] * dt;
       if (this.pos[i * 3 + 1] < .03) { this.pos[i * 3 + 1] = .03; this.vit[i * 3 + 1] *= -.45; }
     }

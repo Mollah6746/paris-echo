@@ -1,13 +1,14 @@
 import {
   BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh,
-  MeshBasicMaterial, PlaneGeometry, Shape, SpotLight, TorusGeometry, Vector2, Vector3, type Material,
+  MeshBasicMaterial, PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import { amortir, borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
-import { creerMateriaux, type Materiaux } from './materiaux';
-import { BULLE, NEZ, POUPE, ROUES, bande, fermer, mailler, surfaceBas, surfaceBulle, surfaceDessus, surfaceFlanc } from './surface';
+import { COMMUN } from '../monde/commun';
+import { LAMPES_CAISSE, creerMateriaux, materiauReflet, type Materiaux } from './materiaux';
+import { BULLE, NEZ, POUPE, ROUES, bande, fermer, filetPoupe, mailler, maillerPoupe, surfaceBas, surfaceBulle, surfaceDessus, surfaceFlanc } from './surface';
 
 const boite = (l: number, h: number, p: number, x: number, y: number, z: number, rx = 0, rz = 0) =>
   new BoxGeometry(l, h, p).rotateX(rx).rotateZ(rz).translate(x, y, z);
@@ -73,7 +74,9 @@ export class Voiture {
   private readonly suspendu = new Group();
   private readonly roues: { pivot: Group; roue: Group; flou: Mesh; avant: boolean; rayon: number }[] = [];
   private readonly flammes: Mesh[] = [];
-  private readonly projecteur = new SpotLight(CONFIG.palette.phare, 150, 80, 0.42, 0.9, 1.35);
+  /** Image de la voiture dans la route mouillée. */
+  private readonly reflet = new Group();
+  private readonly refletSuspendu = new Group();
   private roulis = 0; private roulisV = 0;
   private tangage = 0; private tangageV = 0;
   private hauteur = 0; private hauteurV = 0;
@@ -94,10 +97,12 @@ export class Voiture {
 
     // Caisse
     poser(mailler(surfaceBas, 1, NEZ, POUPE, 4, 110, false), m.caisse);
-    poser(mailler(surfaceFlanc, 1, NEZ, POUPE, 8, 110, false), m.caisse);
+    poser(mailler(surfaceFlanc, 1, NEZ, POUPE, 14, 110, false), m.caisse);
     poser(mailler(surfaceDessus, 3, NEZ, POUPE, 24, 110, true), m.caisse);
     poser(fermer(NEZ, 0.1), m.carbone);
-    poser(fermer(POUPE, 0.05), m.caisse);
+    poser(maillerPoupe(0, .185, 10), m.caisse);
+    poser(maillerPoupe(.185, .35, 8), m.vitre);
+    poser(maillerPoupe(.35, 1, 26), m.caisse);
     // Bulle vitrée, puis pavillon et montants peints
     poser(mailler(surfaceBulle, 3, BULLE.avant, BULLE.arriere, 18, 70, true), m.vitre);
     poser(mailler(surfaceBulle, 3, 0.0, -0.72, 12, 24, true, { uMin: 1.16, ecart: 0.007 }), m.toit);
@@ -105,14 +110,15 @@ export class Voiture {
 
     // Pièces en carbone : plancher, lame avant, diffuseur, aileron, rétroviseurs
     const carbone: BufferGeometry[] = [
-      boite(1.5, .05, 3.9, 0, .17, 0),
+      boite(1.5, .05, 2.75, 0, .17, .5), boite(1.12, .05, 1.2, 0, .17, -1.2),
       new CylinderGeometry(1.55, 1.55, .022, 48, 1, false, -0.62, 1.24).translate(0, .125, .84),
       boite(.03, .10, 1.55, .90, .15, .03), boite(.03, .10, 1.55, -.90, .15, .03),
-      boite(.018, .19, .13, .42, .965, -1.93, -.3), boite(.018, .19, .13, -.42, .965, -1.93, -.3),
-      boite(.014, .085, .25, .80, 1.075, -2.09), boite(.014, .085, .25, -.80, 1.075, -2.09),
-      boite(1.46, .02, .44, 0, .235, -2.0, .32),
+      boite(.014, .19, .085, .42, .965, -1.93, -.3), boite(.014, .19, .085, -.42, .965, -1.93, -.3),
+      boite(1.16, .02, .74, 0, .245, -1.93, .27),
+      boite(.022, .13, .66, .57, .225, -1.90, .27), boite(.022, .13, .66, -.57, .225, -1.90, .27),
+      boite(1.10, .016, .10, 0, .245, -2.18),
     ];
-    for (const x of [-.6, -.36, -.12, .12, .36, .6]) carbone.push(boite(.014, .10, .40, x, .20, -1.99, .32));
+    for (const x of [-.40, -.20, 0, .20, .40]) carbone.push(boite(.012, .10, .58, x, .215, -1.92, .27));
     for (const s of [1, -1]) {
       carbone.push(boite(.15, .018, .05, .83 * s, .86, .52, 0, .25 * s));
       carbone.push(boite(.17, .085, .10, .95 * s, .90, .50, 0, .06 * s));
@@ -120,7 +126,7 @@ export class Voiture {
     poser(lame(1.60, .25, 1.06, -1.98, .015), m.toit);
     // Passages de roue
     for (const s of [1, -1]) for (const [z, r] of [[ROUES.zAvant, ROUES.rayonAvant], [ROUES.zArriere, ROUES.rayonArriere]])
-      carbone.push(new CylinderGeometry(r + .035, r + .035, .32, 36, 1, true, -.25, Math.PI + .5).rotateZ(Math.PI / 2).translate(.67 * s, r, z));
+      carbone.push(new CylinderGeometry(r + .02, r + .02, .20, 36, 1, true, -.25, Math.PI + .5).rotateZ(Math.PI / 2).translate(.74 * s, r, z));
     poser(fusion(carbone), m.carbone);
 
     // Signature lumineuse : double trait en écho à l'avant, bandeau continu à l'arrière
@@ -130,18 +136,14 @@ export class Voiture {
       phares.push(bande(surfaceDessus, [[.75, 1.70], [1.15, 1.90], [1.6, 1.99]], .013, s));
       phares.push(boite(.13, .02, .02, .50 * s, .255, 2.19, 0, .12 * s));
       neons.push(boite(.02, .014, 2.0, .885 * s, .105, .02));
-      feux.push(bande(surfaceFlanc, [[.86, -1.86], [.84, -2.2]], .026, s));
-      feux.push(boite(.09, .012, .012, .30 * s, .515, -2.215));
+      feux.push(bande(surfaceFlanc, [[.80, -2.0], [.78, -2.2]], .014, s));
+      // Second trait, décalé : la signature « écho »
+      feux.push(filetPoupe(.42 * s, .95 * s, .305, .009));
     }
-    neons.push(boite(1.15, .014, .02, 0, .115, 2.02), boite(1.1, .014, .02, 0, .13, -2.02));
-    const bandeau = new BoxGeometry(1.70, .034, .02, 40, 1, 1);
-    const pb = bandeau.attributes.position;
-    for (let i = 0; i < pb.count; i++) {
-      const r = (pb.getX(i) / .95) ** 2;
-      pb.setZ(i, pb.getZ(i) + .16 * r);
-      pb.setY(i, pb.getY(i) - .05 * r);
-    }
-    feux.push(bandeau.translate(0, .765, -2.225));
+    neons.push(boite(1.15, .014, .02, 0, .115, 2.02), boite(1.0, .012, .02, 0, .125, -1.72));
+    feux.push(filetPoupe(-.97, .97, .235, .015));
+    // Troisième feu, au ras du diffuseur
+    feux.push(boite(.16, .012, .012, 0, .335, -2.21));
     poser(fusion(phares), m.phare);
     poser(fusion(neons), m.neon);
     poser(fusion(feux), m.feu);
@@ -149,20 +151,18 @@ export class Voiture {
     // Échappements et flammes de nitro
     const sorties: BufferGeometry[] = [];
     for (const s of [1, -1]) {
-      sorties.push(new CylinderGeometry(.062, .055, .16, 24, 1, true).rotateX(Math.PI / 2).translate(.17 * s, .40, -2.2));
-      sorties.push(new TorusGeometry(.062, .008, 8, 24).translate(.17 * s, .40, -2.28));
-      const f = new Mesh(new CylinderGeometry(.012, .062, 1.1, 18, 8, true).translate(0, .55, 0).rotateX(-Math.PI / 2), m.flamme);
-      f.position.set(.17 * s, .40, -2.26);
+      sorties.push(new CylinderGeometry(.056, .050, .16, 28, 1, true).rotateX(Math.PI / 2).scale(1.55, 1, 1).translate(.34 * s, .425, -2.25));
+      sorties.push(new TorusGeometry(.056, .009, 8, 32).scale(1.55, 1, 1).translate(.34 * s, .425, -2.33));
+      poser(new CircleGeometry(.05, 24).rotateY(Math.PI).scale(1.55, 1, 1).translate(.34 * s, .425, -2.27), m.chaleur);
+      const f = new Mesh(new CylinderGeometry(.012, .072, 1.25, 18, 8, true).translate(0, .625, 0).rotateX(-Math.PI / 2), m.flamme);
+      f.position.set(.34 * s, .425, -2.31);
       f.visible = false;
       c.add(f);
       this.flammes.push(f);
     }
     poser(fusion(sorties), m.jante);
 
-    // Phares : un vrai projecteur pour la route, deux cônes pour la brume
-    this.projecteur.position.set(0, .62, 1.9);
-    this.projecteur.target.position.set(0, -.1, 26);
-    c.add(this.projecteur, this.projecteur.target);
+    // Phares : deux cônes pour la brume ; la tache au sol est dessinée par la route
     for (const s of [1, -1]) {
       const cone = new Mesh(new CylinderGeometry(1.7, .06, 11, 28, 1, true).translate(0, 5.5, 0).rotateX(Math.PI / 2 + .035), m.faisceau);
       cone.position.set(.66 * s, .50, 1.98);
@@ -174,7 +174,7 @@ export class Voiture {
     // Roues
     for (const avant of [true, false]) for (const s of [1, -1]) {
       const rayon = avant ? ROUES.rayonAvant : ROUES.rayonArriere;
-      const { roue, flou, disque } = creerRoue(rayon, avant ? .25 : .30, m, s);
+      const { roue, flou, disque } = creerRoue(rayon, avant ? .27 : .40, m, s);
       const pivot = new Group();
       pivot.position.set((avant ? ROUES.xAvant : ROUES.xArriere) * s, rayon, avant ? ROUES.zAvant : ROUES.zArriere);
       pivot.add(roue, disque);
@@ -188,7 +188,40 @@ export class Voiture {
     halo.renderOrder = 2;
     this.groupe.add(halo);
     m.carbone.side = DoubleSide;
+
+    // Reflet au sol : géométries partagées, matériaux simplifiés
+    const copies = new Map<Material, Material>([
+      [m.caisse, materiauReflet(peinture, 0)], [m.toit, materiauReflet(peinture, 0)], [m.vitre, materiauReflet(0x10141f, 0)],
+      
+    ]);
+    for (const o of c.children) {
+      const copie = o instanceof Mesh && copies.get(o.material as Material);
+      if (!copie) continue;
+      const r = new Mesh((o as Mesh).geometry, copie);
+      r.renderOrder = 1;
+      this.refletSuspendu.add(r);
+    }
+    this.reflet.scale.y = -1.12;
+    this.reflet.add(this.refletSuspendu);
+    this.groupe.add(this.reflet);
   }
+
+  set refletVisible(oui: boolean) { this.reflet.visible = oui; }
+
+  /** Adapte les reflets à l'orientation de la voiture et aux lampadaires voisins. */
+  eclairer(camera: Vector3) {
+    const cap = this.groupe.rotation.y, v = this.local;
+    for (const m of [this.materiaux.caisse, this.materiaux.toit, this.materiaux.vitre, this.materiaux.jante, this.materiaux.carbone]) m.envMapRotation.y = cap;
+    this.groupe.worldToLocal(LAMPES_CAISSE.cameraCaisse.value.copy(camera));
+    LAMPES_CAISSE.lampesCaisse.value.forEach((l, i) => {
+      const s = COMMUN.lampes.value[i];
+      this.groupe.worldToLocal(v.set(s.x, s.y, s.z));
+      l.set(v.x, v.y, v.z, s.w);
+    });
+    COMMUN.auto.value.set(this.groupe.position.x, 1, this.groupe.position.z);
+    COMMUN.autoCap.value.set(Math.sin(cap), Math.cos(cap));
+  }
+  private readonly local = new Vector3();
 
   /** Position d'une roue dans le monde, au sol. */
   positionRoue(arriere: boolean, cote: number, cible: Vector3) {
@@ -216,6 +249,8 @@ export class Voiture {
     this.hauteur += this.hauteurV * pas;
     this.suspendu.rotation.set(this.tangage, 0, this.roulis);
     this.suspendu.position.y = this.hauteur + grain - 0.02;
+    this.refletSuspendu.rotation.copy(this.suspendu.rotation);
+    this.refletSuspendu.position.y = this.suspendu.position.y;
 
     // Roues : en drift elles contre-braquent pour pointer vers la trajectoire.
     const vise = borner(v.direction * 0.42 - v.glisse * 0.95, -K.braquageRoues, K.braquageRoues);
@@ -230,7 +265,9 @@ export class Voiture {
 
     // Feux de freinage, néons et flammes
     const m = this.materiaux;
-    m.feu.color.set(CONFIG.palette.feuArriere).multiplyScalar(v.frein > 0 ? 7 : 2.2);
+    m.feu.color.set(CONFIG.palette.feuArriere).multiplyScalar(v.frein > 0 ? 9 : 3.4);
+    COMMUN.poupe.value.set(v.frein > 0 ? 2.6 : 1, this.forceFlamme);
+    m.chaleur.color.setHex(0xff5a1a).multiplyScalar(.10 + 1.6 * this.forceFlamme);
     m.halo.uniforms.force.value = 1 + 0.35 * Math.abs(v.glisse) + (v.nitroActive ? 0.5 : 0);
     this.forceFlamme = amortir(this.forceFlamme, v.nitroActive ? 1 : v.relance > 0 ? 0.45 : 0, v.nitroActive ? 22 : 12, dt);
     m.flamme.uniforms.force.value = this.forceFlamme;
