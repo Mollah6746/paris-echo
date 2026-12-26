@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#060b1f" />
+  <title>Paris Écho</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060b1f'/%3E%3Cpath d='M7 22l5-12h4l-5 12z' fill='%2319e3ff'/%3E%3Cpath d='M16 22l5-12h4l-5 12z' fill='%23ff2a9d'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/interface/style.css" />
+</head>
+<body>
+  <main id="jeu">
+    <div id="tableau">
+      <div id="drift"><span>Drift</span><strong id="drift-valeur"></strong></div>
+      <div id="compteur">
+        <p><strong id="vitesse">0</strong><span>km/h</span></p>
+        <div class="jauge" aria-label="Nitro"><i id="nitro-niveau"></i></div>
+        <small>Nitro</small>
+      </div>
+      <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>Échap</kbd> pause</p>
+    </div>
+    <div id="pause" hidden><div><h1>Pause</h1><button id="reprendre" type="button">Reprendre</button></div></div>
+    <p id="erreur" hidden></p>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

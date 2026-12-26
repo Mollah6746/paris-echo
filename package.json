@@ -1,0 +1,24 @@
+{
+  "name": "paris-echo",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Paris Écho, course arcade 3D de nuit dans le navigateur",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node outils/tests.mjs",
+    "captures": "node outils/captures.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "puppeteer-core": "^25.19.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

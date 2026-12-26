@@ -1,0 +1,32 @@
+:root { --neon: #19e3ff; --ambre: #ffb469; --texte: #eaf1ff; --discret: #a3b1d4; color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #060b1f; overscroll-behavior: none; }
+body { font: 500 15px/1.4 Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed', 'Segoe UI', sans-serif; color: var(--texte); user-select: none; -webkit-user-select: none; }
+#jeu, #tableau, #pause { position: fixed; inset: 0; }
+canvas { display: block; touch-action: none; }
+#tableau { pointer-events: none; text-shadow: 0 1px 10px #030612cc; }
+#compteur { position: absolute; right: max(36px, env(safe-area-inset-right)); bottom: 30px; width: 210px; text-align: right; }
+#compteur p { line-height: .9; }
+#vitesse { font-size: 76px; font-weight: 600; font-style: italic; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+#compteur span { margin-left: 8px; color: var(--discret); }
+#compteur small { color: var(--discret); font-size: 13px; }
+.jauge { height: 7px; margin: 12px 0 5px; background: #0a1230b0; transform: skewX(-24deg); overflow: hidden; }
+.jauge i { display: block; height: 100%; background: var(--neon); transform-origin: right; }
+.jauge.active i { background: #fff; }
+#drift { position: absolute; top: 15%; left: 50%; translate: -50% 0; text-align: center; font-style: italic; opacity: 0; transform: translateY(8px); transition: opacity .18s, transform .18s; }
+#drift.visible { opacity: 1; transform: none; }
+#drift span { display: block; color: var(--neon); font-size: 17px; }
+#drift strong { font-size: 34px; font-variant-numeric: tabular-nums; }
+#aide { position: absolute; left: 30px; bottom: 28px; padding: 7px 12px; background: #050918c4; border-radius: 6px; color: #c3cfec; transition: opacity 1s; }
+#aide.efface { opacity: 0; }
+kbd { font: inherit; color: var(--texte); padding: 2px 7px; margin-left: 12px; background: #1b2a58; border-radius: 4px; }
+kbd:first-child, kbd:nth-child(2) { margin-left: 0; }
+#pause { display: grid; place-items: center; background: #050918b8; backdrop-filter: blur(7px); }
+#pause[hidden], #erreur[hidden] { display: none; }
+#pause div { text-align: center; }
+#pause h1 { font-size: 64px; font-style: italic; font-weight: 600; margin-bottom: 20px; }
+button { font: inherit; font-size: 18px; color: #04101c; background: var(--neon); border: 0; padding: 12px 30px; transform: skewX(-12deg); cursor: pointer; }
+button:hover { background: #fff; }
+button:focus-visible { outline: 3px solid var(--ambre); outline-offset: 4px; }
+#erreur { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; text-align: center; background: #060b1f; }
+@media (max-width: 760px) { #aide { display: none; } #vitesse { font-size: 54px; } }
