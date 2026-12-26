@@ -22,7 +22,20 @@ const VUES = {
   'tour5': { tour: 5, s: 26, hud: 1, prudent: 1 },
   'frolement': { evenement: 'frolement', s: .22, hud: 1 },
   'choc': { evenement: 'choc', s: .1, hud: 1 },
-  'fin': { tour: 6, s: 3, hud: 1 },
+  'fin': { etape: 'resultats', s: 3, hud: 1 },
+  // Scènes : étape, secondes écoulées dans l'étape
+  'titre': { etape: 'titre', s: 3, hud: 1 },
+  'intro1': { etape: 'intro', s: 2.1, hud: 1 },
+  'intro2': { etape: 'intro', s: 4.4, hud: 1 },
+  'intro3': { etape: 'intro', s: 6.6, hud: 1 },
+  'decompte': { etape: 'decompte', s: 1.3, hud: 1 },
+  'arrivee': { etape: 'arrivee', s: 1.7, hud: 1 },
+  'replay1': { etape: 'replay', s: 1.5, hud: 1 },
+  'replay2': { etape: 'replay', s: 6, hud: 1 },
+  'replay3': { etape: 'replay', s: 9.5, hud: 1 },
+  'replay4': { etape: 'replay', s: 13, hud: 1 },
+  'replay5': { etape: 'replay', s: 17, hud: 1 },
+  'replay6': { etape: 'replay', s: 21, hud: 1 },
   'virage': { d: 210, v: 40, t: 1, auto: 1, hud: 1 },
 };
 const args = process.argv.slice(2), option = (n) => args.find((a) => a.startsWith(`--${n}`));
@@ -53,6 +66,20 @@ try {
       document.getElementById('tableau').style.display = v.hud ? '' : 'none';
       document.getElementById('aide').style.display = 'none';
       j.cameraAuto = true;
+      j.voiture.phares = j.voiture.neons = 1;
+      if (v.etape) {
+        if (['arrivee', 'replay', 'resultats'].includes(v.etape)) {
+          if (!j.course.dernierTour) {
+            j.automatique = true;
+            j.recommencer();
+            for (let i = 0; i < 60 * 260 && j.etape !== 'arrivee'; i++) j.mettreAJour(1 / 60);
+          }
+          j.passerA(v.etape);
+        } else { j.recommencer(); j.passerA(v.etape); }
+        j.avancer(v.s);
+        return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
+      }
+      if (j.etape !== 'course') j.recommencer();
       if (v.tour || v.evenement) {
         const c = j.course;
         j.automatique = true;
@@ -94,7 +121,7 @@ try {
       }
       return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
     }, vue);
-    await new Promise((r) => setTimeout(r, 250)); // fondus de l'interface
+    await new Promise((r) => setTimeout(r, vue.etape ? 900 : 250)); // fondus de l'interface
     await page.screenshot({ path: `captures/${nom}.png` });
     let mesure = '';
     if (option('mesure')) {

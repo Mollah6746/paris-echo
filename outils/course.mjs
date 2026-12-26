@@ -7,7 +7,7 @@ const [mode = 'peloton', qualite = 'moyenne', premier = '1'] = process.argv.slic
 const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
 const nav = await puppeteer.launch({
   executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 400000,
-  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling'],
+  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   defaultViewport: { width: 1920, height: 1080 },
 });
 const erreurs = [];
@@ -17,11 +17,13 @@ try {
   page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) erreurs.push(m.text().slice(0, 300)); });
   await page.goto(`${serveur.resolvedUrls.local[0]}?auto=${mode}&ips&tour=${premier}${qualite === 'adaptee' ? '' : `&qualite=${qualite}`}`);
   await page.waitForSelector('canvas');
+  await page.waitForFunction('window.jeu', { timeout: 60000 });
+  await page.evaluate(() => window.jeu.son.demarrer()); // le coût du son compte aussi
   const r = await page.evaluate(() => new Promise((fin) => {
     const tours = {}, tour = document.getElementById('tour'), ips = document.getElementById('ips'), ecran = document.getElementById('fin');
     let a = 0;
     const f = (b) => {
-      const t = (tours[tour.textContent] ??= { d: [], etat: '' });
+      const t = (tours[document.body.dataset.etape === 'course' ? `tour ${tour.textContent}` : document.body.dataset.etape] ??= { d: [], etat: '' });
       if (a) t.d.push(b - a);
       t.etat = ips.textContent;
       a = b;
@@ -31,7 +33,7 @@ try {
   }));
   for (const [nom, { d, etat }] of Object.entries(r)) {
     const s = d.sort((x, y) => x - y), somme = s.reduce((x, y) => x + y);
-    console.log(`tour ${nom} : ${(1000 * s.length / somme).toFixed(1)} images/s ; 99e centile ${s[Math.floor(s.length * .99)].toFixed(1)}, pire ${s.at(-1).toFixed(1)} ms ; ${s.filter((x) => x > 25).length} images longues sur ${s.length} | ${etat}`);
+    console.log(`${nom} : ${(1000 * s.length / somme).toFixed(1)} images/s ; 99e centile ${s[Math.floor(s.length * .99)].toFixed(1)}, pire ${s.at(-1).toFixed(1)} ms ; ${s.filter((x) => x > 25).length} images longues sur ${s.length} | ${etat}`);
   }
   console.log(await page.$eval('#fin', (e) => e.innerText.replace(/\s+/g, ' ')));
   await page.click('#rejouer');

@@ -14,6 +14,9 @@ export type Evenement =
   | { type: 'frolement'; echo: Echo; serie: number }
   | { type: 'fin' };
 
+/** De quoi rejouer le dernier tour : la voiture, l'âge des échos à son début et ses moments forts. */
+export interface DernierTour { trace: Trace; ages: number[]; moments: number[] }
+
 const PAS_REPERES = 10;
 const DEMI = CONFIG.conduite.demiLongueur - CONFIG.conduite.demiLargeur;
 
@@ -57,6 +60,10 @@ export class Course {
   private reperes: number[] = [0];
   private finSerie = 0;
   private horloge = 0;
+  /** Rempli à l'arrivée. */
+  dernierTour: DernierTour | null = null;
+  private ages: number[] = [];
+  private moments: number[] = [];
 
   constructor(private readonly piste: Piste, private readonly records: Records) {}
 
@@ -72,6 +79,9 @@ export class Course {
     this.tours.length = this.echos.length = this.evenements.length = 0;
     this.aspire = null;
     this.contresens = false;
+    this.dernierTour = null;
+    this.ages = [];
+    this.moments = [];
     this.trace = new Trace(CONFIG.simulation.pas);
     this.reperes = [0];
     this.distanceAvant = v.repere.distance;
@@ -121,6 +131,7 @@ export class Course {
     if (record) this.records.proposerTour({ temps, reperes: this.reperes });
     if (this.tour >= CONFIG.course.tours) {
       this.phase = 'fin';
+      this.dernierTour = { trace: this.trace, ages: this.ages, moments: this.moments };
       this.records.proposerCourse(this.total);
       this.evenements.push({ type: 'fin' });
       return;
@@ -133,6 +144,8 @@ export class Course {
     this.trace.ajouter(v);
     this.reperes = [0];
     this.temps = reste;
+    this.ages = this.echos.map((x) => x.age);
+    this.moments = [];
     this.tour++;
   }
 
@@ -205,6 +218,7 @@ export class Course {
     e.solide = false;
     e.traversableJusqua = e.age + CONFIG.echos.graceChoc;
     this.chocs++;
+    this.moments.push(this.temps);
     this.serie = 0;
     this.evenements.push({ type: 'choc', echo: e, perte });
   }
@@ -214,6 +228,7 @@ export class Course {
     e.dernierFrolement = this.horloge;
     e.pretFrolement = false;
     this.frolements++;
+    this.moments.push(this.temps);
     this.serie++;
     this.meilleureSerie = Math.max(this.meilleureSerie, this.serie);
     this.finSerie = this.horloge + F.dureeSerie;

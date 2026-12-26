@@ -8,7 +8,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060b1f'/%3E%3Cpath d='M7 22l5-12h4l-5 12z' fill='%2319e3ff'/%3E%3Cpath d='M16 22l5-12h4l-5 12z' fill='%23ff2a9d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/interface/style.css" />
 </head>
-<body>
+<body data-etape="titre">
   <main id="jeu">
     <div id="tableau">
       <div id="course">
@@ -28,10 +28,28 @@
         <div class="jauge" aria-label="Nitro"><i id="nitro-niveau"></i></div>
         <small>Nitro</small>
       </div>
-      <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>Échap</kbd> pause</p>
+      <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>M</kbd> son <kbd>Échap</kbd> pause</p>
     </div>
     <p id="ips" hidden></p>
-    <div id="pause" hidden><div><h1>Pause</h1><button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button></div></div>
+    <div id="voile"></div>
+    <section id="titre">
+      <h1><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><span>Paris Écho</span></h1>
+      <p>Cinq tours. Chaque tour bouclé revient courir contre vous.</p>
+      <p class="invite">Appuyez sur une touche ou touchez l’écran</p>
+    </section>
+    <p id="passer"><span class="replay">Replay du dernier tour</span> <span>Une touche pour passer</span></p>
+    <p id="muet" hidden>Son coupé <kbd>M</kbd></p>
+    <div id="pause" hidden>
+      <div>
+        <h1>Pause</h1>
+        <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button>
+        <div class="volumes">
+          <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
+          <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
+        </div>
+        <button id="couper" class="discret" type="button">Couper le son (M)</button>
+      </div>
+    </div>
     <section id="fin" hidden aria-label="Résultats">
       <div>
         <p class="titre">Course terminée</p>

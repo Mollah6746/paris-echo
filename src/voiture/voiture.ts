@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh,
+  BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh,
   PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -202,6 +202,12 @@ export class Voiture {
     this.groupe.add(this.reflet);
   }
 
+  /** Éclairage de l'introduction : 0 éteint, 1 normal ; un peu plus pendant l'allumage. */
+  phares = 1;
+  neons = 1;
+  private readonly phareBase = new Color(CONFIG.palette.phare).multiplyScalar(5);
+  private readonly neonBase = new Color(CONFIG.voiture.neon).multiplyScalar(3);
+
   set refletVisible(oui: boolean) { this.reflet.visible = oui; }
 
   /** Adapte les reflets à l'orientation de la voiture et aux lampadaires voisins. */
@@ -214,7 +220,7 @@ export class Voiture {
       this.groupe.worldToLocal(v.set(s.x, s.y, s.z));
       l.set(v.x, v.y, v.z, s.w);
     });
-    COMMUN.auto.value.set(this.groupe.position.x, 1, this.groupe.position.z);
+    COMMUN.auto.value.set(this.groupe.position.x, this.phares, this.groupe.position.z);
     COMMUN.autoCap.value.set(Math.sin(cap), Math.cos(cap));
   }
   private readonly local = new Vector3();
@@ -262,10 +268,13 @@ export class Voiture {
 
     // Feux de freinage, néons et flammes
     const m = this.materiaux;
-    m.feu.color.set(CONFIG.palette.feuArriere).multiplyScalar(v.frein > 0 ? 9 : 3.4);
-    COMMUN.poupe.value.set(v.frein > 0 ? 2.6 : 1, this.forceFlamme);
+    m.feu.color.set(CONFIG.palette.feuArriere).multiplyScalar(.12 + (v.frein > 0 ? 8.9 : 3.3) * this.neons);
+    COMMUN.poupe.value.set((v.frein > 0 ? 2.6 : 1) * this.neons, this.forceFlamme);
+    m.phare.color.copy(this.phareBase).multiplyScalar(.02 + .98 * this.phares);
+    m.neon.color.copy(this.neonBase).multiplyScalar(.02 + .98 * this.neons);
+    m.faisceau.uniforms.force.value = this.phares;
     m.chaleur.color.setHex(0xff5a1a).multiplyScalar(.10 + 1.6 * this.forceFlamme);
-    m.halo.uniforms.force.value = 1 + 0.35 * Math.abs(v.glisse) + (v.nitroActive ? 0.5 : 0);
+    m.halo.uniforms.force.value = this.neons * (1 + 0.35 * Math.abs(v.glisse) + (v.nitroActive ? 0.5 : 0));
     this.forceFlamme = amortir(this.forceFlamme, v.nitroActive ? 1 : v.relance > 0 ? 0.45 : 0, v.nitroActive ? 22 : 12, dt);
     m.flamme.uniforms.force.value = this.forceFlamme;
     m.flamme.uniforms.temps.value = this.temps;

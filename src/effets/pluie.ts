@@ -47,7 +47,7 @@ export class Pluie {
 
   set nombre(n: number) { (this.maillage.geometry as InstancedBufferGeometry).instanceCount = Math.min(n, this.maximum); }
 
-  mettreAJour(camera: PerspectiveCamera, v: Vehicule, dt: number) {
+  mettreAJour(camera: PerspectiveCamera, v: Pick<Vehicule, 'vitesse' | 'trajectoire'>, dt: number) {
     const u = this.u, T = [26, 11, 26], vent = 1.6;
     u.centre.value.copy(camera.position);
     const c = u.chute.value;

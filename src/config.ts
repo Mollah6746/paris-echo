@@ -119,6 +119,26 @@ export const CONFIG = {
     aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11 },
   },
 
+  son: {
+    depart: { musique: 0.65, effets: 0.75, coupe: false },
+    cle: 'paris-echo:son',
+    /** Vitesse atteinte au bout de chaque rapport (m/s) : le régime du moteur retombe à chaque passage. */
+    rapports: [14, 26, 38, 50, 62, 100],
+  },
+
+  cinema: {
+    /** Durée de l'arrivée au ralenti (s), et vitesse du temps pendant ce plan. */
+    arrivee: 2.6,
+    ralentiArrivee: 0.2,
+    /** Secondes entre deux chiffres du compte à rebours. */
+    decompte: 0.8,
+    /** Retour de la caméra derrière la voiture après l'introduction. */
+    fondu: 0.9,
+    /** Durée d'un plan du replay, et vitesse du temps sur un frôlement ou un choc. */
+    plan: 3.8,
+    ralentiReplay: 0.35,
+  },
+
   /** Animation de la carrosserie (purement visuelle). */
   carrosserie: {
     roulis: 0.0024,

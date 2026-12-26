@@ -25,17 +25,37 @@ function demarrer() {
   const pause = (oui: boolean) => {
     enPause = oui;
     el('pause').hidden = !oui;
+    jeu.son.suspendre(oui);
     if (oui) el('reprendre').focus();
   };
-  const recommencer = () => { pause(false); jeu.recommencer(); };
+  const enCourse = () => jeu.etape !== 'titre' && jeu.etape !== 'resultats';
+  const recommencer = () => { pause(false); jeu.son.demarrer(); jeu.recommencer(); };
   el('recommencer').addEventListener('click', recommencer);
   el('rejouer').addEventListener('click', recommencer);
-  clavier.onPause = () => { if (el('fin').hidden) pause(!enPause); };
-  clavier.onReplacer = () => { if (!enPause && jeu.course.phase !== 'fin') jeu.replacer(); };
+  clavier.onPause = () => { if (enPause) pause(false); else if (jeu.etape === 'replay') jeu.continuer(); else if (enCourse()) pause(true); };
+  // Le navigateur n'autorise le son qu'après une touche ou un clic.
+  const continuer = (conduite: boolean) => { if (enPause || jeu.automatique) return; jeu.son.demarrer(); jeu.continuer(conduite); };
+  clavier.onTouche = continuer;
+  addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button, input, label')) continuer(false); });
+  const son = jeu.son, reglage = (nom: 'musique' | 'effets') => {
+    const c = el(`volume-${nom}`) as HTMLInputElement, ecrire = () => { el(`volume-${nom}-texte`).textContent = `${c.value} %`; };
+    c.value = String(Math.round(son.reglages[nom] * 100));
+    c.addEventListener('input', () => { ecrire(); son.changer({ [nom]: Number(c.value) / 100 }); });
+    ecrire();
+  };
+  if (!jeu.automatique) setTimeout(() => jeu.son.preparer(), 300);
+  reglage('musique');
+  reglage('effets');
+  const silence = () => son.changer({ coupe: !son.reglages.coupe });
+  son.onChange = () => { el('muet').hidden = !son.reglages.coupe; el('couper').textContent = son.reglages.coupe ? 'Rétablir le son (M)' : 'Couper le son (M)'; };
+  son.onChange();
+  clavier.onSon = silence;
+  el('couper').addEventListener('click', silence);
+  clavier.onReplacer = () => { if (!enPause && jeu.etape === 'course') jeu.replacer(); };
   el('reprendre').addEventListener('click', () => pause(false));
-  document.addEventListener('visibilitychange', () => { if (document.hidden && !jeu.automatique) pause(true); });
+  document.addEventListener('visibilitychange', () => { if (jeu.automatique) return; if (document.hidden && enCourse()) pause(true); else if (!enPause) jeu.son.suspendre(document.hidden); });
   // Fenêtre à l'arrière-plan : on met en pause, et on laisse le processeur graphique tranquille.
-  addEventListener('blur', () => { if (!jeu.automatique && el('fin').hidden) pause(true); });
+  addEventListener('blur', () => { if (!jeu.automatique && enCourse()) pause(true); });
   let imagesPause = 0, prochaine = 0;
   addEventListener('resize', () => { imagesPause = 0; });
 
@@ -67,8 +87,8 @@ function demarrer() {
   precedent = performance.now();
 
   // ?manuel : la boucle est pilotée par l'outil de captures.
-  if (options.has('manuel')) (window as unknown as { jeu: Jeu }).jeu = jeu;
-  else jeu.rendu.gl.setAnimationLoop(image);
+  if (options.has('manuel') || compteur) (window as unknown as { jeu: Jeu }).jeu = jeu;
+  if (!options.has('manuel')) jeu.rendu.gl.setAnimationLoop(image);
 }
 
 try {

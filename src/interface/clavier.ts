@@ -14,14 +14,21 @@ export class Clavier {
   private readonly enfoncees = new Set<string>();
   onPause = () => {};
   onReplacer = () => {};
+  onSon = () => {};
+  /** Toute autre touche, ou une touche de conduite (`conduite`). */
+  onTouche = (_conduite: boolean) => {};
 
   constructor() {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code in TOUCHES) { this.enfoncees.add(e.code); e.preventDefault(); }
+      // Dans un menu, les flèches et Espace servent aux curseurs et aux boutons.
+      const menu = e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement;
+      if (e.code in TOUCHES && !menu) { this.enfoncees.add(e.code); e.preventDefault(); if (!e.repeat) this.onTouche(true); }
       else if (e.repeat) return;
       else if (e.code === 'Escape') this.onPause();
-      else if (e.code === 'KeyR') this.onReplacer();
+      else if (e.key.toLowerCase() === 'm') this.onSon();
+      else if (menu) return;
+      else { if (e.code === 'KeyR') this.onReplacer(); else if (e.code === 'Enter') e.preventDefault(); this.onTouche(false); }
     });
     addEventListener('keyup', (e) => this.enfoncees.delete(e.code));
     addEventListener('blur', () => this.enfoncees.clear());

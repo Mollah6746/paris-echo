@@ -1,11 +1,11 @@
-// Essai au clavier, dans la vraie boucle du jeu : départ, nitro, replacement, marche arrière, pause, recommencer.
+// Essai au clavier, dans la vraie boucle du jeu : titre, introduction, son, arrivée, replay, départ, nitro, replacement, marche arrière, pause, recommencer.
 //   node outils/clavier.mjs
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
 const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
-const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'], defaultViewport: { width: 1280, height: 720 } });
+const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
 let echecs = 0;
 const verifier = (nom, ok, detail) => { if (!ok) echecs++; console.log(ok ? 'ok   ' : 'ÉCHEC', nom, '|', JSON.stringify(detail)); };
 try {
@@ -18,6 +18,45 @@ try {
     const t = (i) => document.getElementById(i).textContent;
     return { tour: t('tour'), chrono: parseFloat(t('chrono').replace(',', '.')), vitesse: +t('vitesse'), pause: !document.getElementById('pause').hidden, contresens: document.getElementById('contresens').classList.contains('visible') };
   });
+  const etape = () => p.evaluate(() => document.body.dataset.etape), jusque = (x, ms = 9000) => p.waitForFunction((y) => document.body.dataset.etape === y, { timeout: ms }, x).then(() => true, () => false);
+  /** Niveau moyen et crête réellement envoyés vers les haut-parleurs pendant ms. */
+  const niveau = (ms) => p.evaluate(async (d) => {
+    const s = window.jeu.son, a = s.contexte.createAnalyser(), b = new Float32Array(a.fftSize = 4096);
+    s.sortie.connect(a);
+    let somme = 0, n = 0, crete = 0;
+    for (const t = performance.now(); performance.now() - t < d;) { a.getFloatTimeDomainData(b); for (const x of b) { somme += x * x; crete = Math.max(crete, Math.abs(x)); } n += b.length; await new Promise((r) => setTimeout(r, 60)); }
+    s.sortie.disconnect(a);
+    return { moyenne: +Math.sqrt(somme / n).toFixed(3), crete: +crete.toFixed(2) };
+  }, ms);
+  verifier('écran-titre, sans son avant une touche', await etape() === 'titre' && await p.evaluate(() => !window.jeu.son.contexte), await etape());
+  await clavier.press('Enter');
+  verifier('une touche lance l’introduction', await jusque('intro'), await etape());
+  verifier('l’introduction s’enchaîne seule avec le compte à rebours', await jusque('decompte', 12000), await etape());
+  await p.click('canvas', { delay: 20 });
+  verifier('puis la course', await jusque('course'), await etape());
+  let n = await niveau(1500);
+  verifier('le son sort, sans saturer', n.moyenne > .004 && n.crete < 1.4, n);
+  await clavier.press('KeyM'); await attendre(300); n = await niveau(300);
+  verifier('M coupe tout', n.moyenne < .001 && await p.$eval('#muet', (x) => !x.hidden), n);
+  await clavier.press('KeyM'); await attendre(300); n = await niveau(600);
+  verifier('M rétablit le son', n.moyenne > .004, n);
+  // Course avancée d'un trait jusqu'à l'arrivée
+  await p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; });
+  verifier('arrivée au ralenti', await etape() === 'arrivee', await etape());
+  await clavier.press('KeyW'); await attendre(100);
+  verifier('une touche de conduite ne coupe pas l’arrivée', await etape() === 'arrivee', await etape());
+  verifier('puis replay avec les 4 échos', await jusque('replay') && await p.evaluate(() => window.jeu.course.echos.length) === 4, await etape());
+  n = await niveau(3000);
+  verifier('les 5 couches jouent, sans saturer', n.moyenne > .02 && n.crete < 1.4, n);
+  await clavier.press('Enter'); await attendre(150);
+  verifier('une touche passe le replay et montre les résultats', await etape() === 'resultats' && await p.$eval('#fin', (x) => !x.hidden), await etape());
+  await clavier.press('Enter'); await attendre(150);
+  verifier('Rejouer va droit au compte à rebours', await etape() === 'decompte' && await p.$eval('#fin', (x) => x.hidden), await etape());
+  await clavier.press('Escape'); await attendre(150);
+  await p.focus('#volume-musique'); await clavier.press('ArrowLeft'); await attendre(100);
+  const v = await p.evaluate(() => [document.getElementById('volume-musique').value, JSON.parse(localStorage.getItem('paris-echo:son'))]);
+  verifier('le volume se règle au clavier et reste mémorisé', v[0] === '60' && v[1].musique === .6 && v[1].effets === .75, v);
+  await p.click('#reprendre'); await jusque('course');
   let e = await lire();
   verifier('à l’arrêt avant le départ', e.vitesse === 0 && e.chrono === 0, e);
   await clavier.down('KeyW'); await attendre(4500); e = await lire();

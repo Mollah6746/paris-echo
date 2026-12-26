@@ -4,10 +4,13 @@ import { amortir, angle, borner } from './coeur/maths';
 import { PiloteDemo } from './conduite/pilote';
 import { COMMANDES_NEUTRES, Vehicule, type Commandes } from './conduite/vehicule';
 import { Course } from './course/course';
+import type { Echo } from './course/echo';
 import { Records } from './course/records';
 import { LignesAir } from './effets/air';
 import { Effets } from './effets/effets';
 import { Pluie } from './effets/pluie';
+import { Cinema, DUREE_INTRO, INSTANT_NEONS, INSTANT_PHARES, allumage } from './cinema/cinema';
+import { Replay } from './cinema/replay';
 import { Affichage } from './interface/affichage';
 import { Tableau } from './interface/tableau';
 import { creerCiel, creerReflets } from './monde/ciel';
@@ -17,10 +20,28 @@ import { DETAIL } from './monde/semis';
 import { PISTE_ESSAI, Piste } from './monde/piste';
 import { CameraPoursuite } from './rendu/camera';
 import { Rendu } from './rendu/rendu';
+import { Son } from './son/son';
 import { Echos } from './voiture/echos';
 import { Voiture } from './voiture/voiture';
 
+/** La pluie tombe droit devant une caméra posée. */
+const IMMOBILE = { vitesse: 0, trajectoire: 0 };
+
+/** Étapes du jeu, dans l'ordre. « resultats » : l'écran de fin, devant le replay qui tourne en boucle. */
+export type Etape = 'titre' | 'intro' | 'decompte' | 'course' | 'arrivee' | 'replay' | 'resultats';
+
 export class Jeu {
+  readonly son = new Son();
+  etape: Etape = 'course';
+  /** Temps réel passé dans l'étape. */
+  tempsEtape = 0;
+  private readonly cinema: Cinema;
+  private replay: Replay | null = null;
+  private tempsReplay = 0;
+  private chiffre = 0;
+  /** Flou de vitesse de l'image ; nul quand la caméra est posée au bord de la piste. */
+  private flou = 1;
+  private gaz = false;
   readonly piste = new Piste(PISTE_ESSAI);
   readonly vehicule = new Vehicule(this.piste);
   readonly voiture = new Voiture();
@@ -49,12 +70,13 @@ export class Jeu {
   private avant = { x: 0, z: 0, cap: 0 };
 
   /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
-  constructor(conteneur: HTMLElement, public qualite: Qualite, demonstration = false) {
+  constructor(conteneur: HTMLElement, public qualite: Qualite, private readonly demonstration = false) {
     this.automatique = demonstration;
     this.records = new Records(this.piste.definition.nom, !demonstration);
     this.course = new Course(this.piste, this.records);
     this.demo = new PiloteDemo(this.piste, this.course);
     this.affichage = new Affichage(this.course, this.records, this.piste);
+    this.cinema = new Cinema(this.vue.camera, this.piste);
     this.rendu = new Rendu(conteneur, this.scene, this.vue.camera, qualite);
     const s = this.scene;
     s.fog = new FogExp2(CONFIG.palette.brume, CONFIG.ambiance.densiteBrume);
@@ -74,6 +96,7 @@ export class Jeu {
     addEventListener('resize', () => this.redimensionner());
     this.recommencer();
     this.prechauffer();
+    if (!demonstration) this.passerA('titre');
   }
 
   /**
@@ -112,8 +135,51 @@ export class Jeu {
     this.vue.replacer(this.vehicule);
   }
 
-  /** Nouvelle course, depuis l'élan. */
+  /** Change d'étape. L'habillage suit grâce à l'attribut data-etape de la page. */
+  passerA(e: Etape) {
+    const avant = this.etape;
+    this.etape = e;
+    this.tempsEtape = 0;
+    this.chiffre = 0;
+    document.body.dataset.etape = e;
+    if (e === 'decompte') this.cinema.retenir();
+    if (e === 'replay') {
+      this.replay = new Replay(this.course.dernierTour!, this.course.echos, this.vehicule);
+      this.lancerReplay();
+    }
+    if (e === 'resultats') this.affichage.afficherFin(); else this.affichage.fermerFin();
+    if (e === 'intro' || e === 'replay' || (e === 'decompte' && avant === 'resultats')) this.affichage.voiler();
+  }
+
+  private lancerReplay() {
+    this.tempsReplay = 0;
+    this.allure = 1;
+    this.cinema.debutReplay();
+    // Le dernier écho naît sur la ligne : on revoit sa naissance.
+    const dernier = this.course.echos.at(-1);
+    if (dernier) this.annoncerNaissance(dernier);
+  }
+
+  private annoncerNaissance(e: Echo) {
+    const p = this.vehicule;
+    this.echos.naitre(e);
+    COMMUN.onde.value.set(p.x, p.z, 0, 1);
+    COMMUN.ondeCouleur.value = new Color(e.couleur);
+  }
+
+  /** Une touche ou un clic : lance le jeu, ou passe la scène en cours. `conduite` : c'est une touche de conduite. */
+  continuer(conduite = false) {
+    if (this.etape === 'titre') this.passerA('intro');
+    else if (this.etape === 'intro') { if (this.tempsEtape > .4) this.passerA('decompte'); }
+    else if (this.etape === 'arrivee') { if (!conduite && this.tempsEtape > .8) this.passerA('replay'); }
+    // On conduit parfois encore quand le replay commence : un court délai évite de le passer sans le vouloir.
+    else if (this.etape === 'replay' && this.tempsEtape > (conduite ? 1.5 : .5)) this.passerA('resultats');
+  }
+
+  /** Nouvelle course : compte à rebours, puis élan jusqu'à la ligne. */
   recommencer() {
+    this.replay = null;
+    this.voiture.phares = this.voiture.neons = this.flou = 1;
     this.course.commencer(this.vehicule);
     this.cumul = this.ralenti = 0;
     this.allure = 1;
@@ -121,24 +187,38 @@ export class Jeu {
     this.memoriser();
     this.vue.replacer(this.vehicule);
     this.affichage.reinitialiser();
+    this.passerA(this.demonstration ? 'course' : 'decompte');
   }
 
   private memoriser() { const v = this.vehicule; this.avant = { x: v.x, z: v.z, cap: v.cap }; }
 
   /** Avance la simulation à pas fixe, puis tout le visuel, interpolé entre deux pas. */
   mettreAJour(reel: number) {
-    // Ralenti des frôlements : le chrono suit le temps du jeu, il ne pénalise donc pas.
+    this.avancerEtape(reel);
+    // Ralentis (frôlements, arrivée, replay) : le chrono suit le temps du jeu, ils ne pénalisent donc pas.
     this.ralenti -= reel;
-    this.allure = amortir(this.allure, this.ralenti > 0 ? CONFIG.echos.frolement.ralenti : 1, this.ralenti > 0 ? 40 : 9, reel);
+    const C = CONFIG.cinema, vise = this.etape === 'arrivee' ? C.ralentiArrivee : this.replay ? (this.replay.moment ? C.ralentiReplay : 1) : this.ralenti > 0 ? CONFIG.echos.frolement.ralenti : 1;
+    this.allure = amortir(this.allure, vise, this.replay || this.etape === 'arrivee' ? 12 : this.ralenti > 0 ? 40 : 9, reel);
     if (this.allure > .995) this.allure = 1;
     const dt = reel * this.allure;
     const { pas, pasMaxParImage } = CONFIG.simulation, v = this.vehicule;
-    this.cumul = Math.min(this.cumul + dt, pas * pasMaxParImage);
+    const simule = this.etape === 'course' || this.etape === 'arrivee';
+    this.cumul = simule ? Math.min(this.cumul + dt, pas * pasMaxParImage) : 0;
+    if (this.replay) {
+      if (this.replay.avancer(dt)) {
+        this.lancerReplay();
+        if (this.etape === 'replay') this.passerA('resultats');
+      }
+      this.gaz = v.accelLongitudinale > -2;
+    } else if (!simule) this.gaz = this.etape === 'decompte' && this.commandes().gaz > 0;
+    if (!simule) this.memoriser();
     let choc = 0, mur = 0;
     while (this.cumul >= pas) {
       this.cumul -= pas;
       this.memoriser();
-      v.avancer(pas, this.automatique || this.course.phase === 'fin' ? this.demo.piloter(v) : this.commandes());
+      const c = this.automatique || this.course.phase === 'fin' ? this.demo.piloter(v) : this.commandes();
+      this.gaz = c.gaz > 0;
+      v.avancer(pas, c);
       this.course.avancer(pas, v);
       choc = Math.max(choc, v.choc);
       if (v.coteMur) mur = v.coteMur;
@@ -149,40 +229,86 @@ export class Jeu {
     this.voiture.groupe.rotation.y = a.cap + angle(v.cap - a.cap) * t;
     this.voiture.groupe.updateMatrixWorld();
     this.voiture.mettreAJour(v, dt);
-    const reste = pas - this.cumul;
+    const reste = simule ? pas - this.cumul : 0;
     for (const e of this.course.evenements) {
       this.affichage.evenement(e);
       if (e.type === 'naissance') {
-        this.echos.naitre(e.echo);
+        this.annoncerNaissance(e.echo);
         this.rendu.declencherOnde();
-        COMMUN.onde.value.set(x, z, 0, 1);
-        COMMUN.ondeCouleur.value = new Color(e.echo.couleur);
+        this.son.naissance();
       } else if (e.type === 'choc') {
         choc = Math.max(choc, 8 + e.perte * .6);
         this.effets.heurt(v, e.echo);
-      } else if (e.type === 'frolement') this.ralenti = CONFIG.echos.frolement.dureeRalenti;
+      } else if (e.type === 'frolement') {
+        this.ralenti = CONFIG.echos.frolement.dureeRalenti;
+        this.son.frolement(-Math.sign(e.echo.gauche) || 1, e.serie);
+      } else if (e.type === 'fin') {
+        this.son.arrivee();
+        this.passerA('arrivee');
+      }
     }
     this.course.evenements.length = 0;
+    if (choc > 3) this.son.choc(choc / 20);
     this.echos.mettreAJour(this.course.echos, this.voiture.groupe.matrixWorld, reste, dt);
     this.effets.echos(this.course.echos, this.echos.poses, dt);
-    this.air.mettreAJour(v.aspiration, v.vitesse, this.course.aspire?.couleur ?? null, dt);
+    this.air.mettreAJour(v.aspiration, simule ? v.vitesse : 0, this.course.aspire?.couleur ?? null, dt);
     const o = COMMUN.onde.value;
     if (o.w > 0) { o.z += dt * 108; o.w = Math.max(0, 1 - o.z / 200); }
     this.effets.mettreAJour(v, this.voiture, dt, choc, mur);
-    if (this.cameraAuto) this.vue.mettreAJour(v, x, z, dt, choc);
+    if (this.cameraAuto) this.cadrer(x, z, dt, choc);
     COMMUN.temps.value = (COMMUN.temps.value + dt) % 3600;
     this.vue.camera.updateMatrixWorld();
     this.decor.mettreAJour(this.voiture.groupe.position, this.vue.camera);
     this.voiture.eclairer(this.vue.camera.position);
-    this.pluie.mettreAJour(this.vue.camera, v, dt);
-    if (v.nitroActive && !this.nitroAvant) this.rendu.declencherOnde();
+    this.pluie.mettreAJour(this.vue.camera, this.flou ? v : IMMOBILE, dt);
+    if (v.nitroActive && !this.nitroAvant && this.flou) this.rendu.declencherOnde();
     this.nitroAvant = v.nitroActive;
     this.rendu.avancer(dt);
     this.tableau.mettreAJour(v, reel);
     this.affichage.mettreAJour(v, reel);
+    const e = this.etape;
+    this.son.mettreAJour(v, {
+      allure: this.allure, gaz: this.gaz, couches: 1 + this.course.echos.length,
+      conduite: e === 'titre' ? 0 : e === 'intro' ? (this.tempsEtape > INSTANT_PHARES ? .7 : 0) : e === 'replay' ? .5 : e === 'resultats' ? .16 : 1,
+    });
   }
 
-  dessiner(dt: number) { this.rendu.dessiner(dt, borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0)); }
+  /** Ce qui dépend du temps passé dans l'étape : lumières, compte à rebours, enchaînements. */
+  private avancerEtape(reel: number) {
+    const avant = this.tempsEtape, t = this.tempsEtape += reel, V = this.voiture, passe = (s: number) => avant < s && t >= s;
+    if (this.etape === 'titre') { V.phares = 0; V.neons = 1; } else if (this.etape === 'intro') {
+      V.neons = allumage(t - INSTANT_NEONS);
+      V.phares = allumage(t - INSTANT_PHARES);
+      if (passe(INSTANT_NEONS) || passe(INSTANT_PHARES)) this.son.allumage();
+      if (t >= DUREE_INTRO) this.passerA('decompte');
+    } else if (this.etape === 'decompte') {
+      V.phares = V.neons = 1;
+      const n = 3 - Math.floor(t / CONFIG.cinema.decompte);
+      if (n === this.chiffre) return;
+      this.chiffre = n;
+      this.affichage.decompte(n);
+      this.son.bip(n <= 0);
+      if (n <= 0) this.passerA('course');
+    } else if (this.etape === 'arrivee' && t >= CONFIG.cinema.arrivee) this.passerA('replay');
+  }
+
+  /** Choisit la caméra de l'étape. */
+  private cadrer(x: number, z: number, dt: number, choc: number) {
+    const auto = this.voiture.groupe, t = this.tempsEtape, e = this.etape;
+    this.flou = 1;
+    if (e === 'titre') this.cinema.accueil(auto, t);
+    else if (e === 'intro') this.cinema.intro(auto, t);
+    else if (e === 'arrivee') { this.flou = 0; this.cinema.arrivee(auto, t); }
+    else if (this.replay) {
+      this.tempsReplay += dt;
+      this.flou = this.cinema.replay(auto, this.vehicule.repere.distance, this.vehicule.vitesse, this.tempsReplay, this.replay.momentProche, this.course.echos.map((k) => k.pose)) ? .6 : 0;
+    } else {
+      this.vue.mettreAJour(this.vehicule, x, z, dt, choc);
+      if (e === 'decompte') this.cinema.fondre(t / CONFIG.cinema.fondu);
+    }
+  }
+
+  dessiner(dt: number) { this.rendu.dessiner(dt, this.flou * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
 
   /** Avance de s secondes à 60 images/s sans dessiner (captures reproductibles). */
   avancer(s: number) { for (let i = 0; i < s * 60; i++) this.mettreAJour(1 / 60); }

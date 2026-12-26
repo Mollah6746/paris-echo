@@ -44,7 +44,6 @@ export class Affichage {
   private readonly carte: Carte;
   private dureeMessage = 0;
   private dureeRecompense = 0;
-  private attenteFin = 0;
   /** Record de course connu avant l'arrivée, pour afficher l'écart. */
   private ancienRecord: number | null = null;
 
@@ -53,9 +52,7 @@ export class Affichage {
   }
 
   reinitialiser() {
-    this.fin.hidden = true;
-    el('tableau').classList.remove('efface');
-    this.dureeMessage = this.dureeRecompense = this.attenteFin = 0;
+    this.dureeMessage = this.dureeRecompense = 0;
     this.ancienRecord = this.records.course;
   }
 
@@ -66,6 +63,7 @@ export class Affichage {
     this.messageTitre.set(titre);
     this.messageTexte.set(texte);
     this.message.style.setProperty('--c', couleur);
+    this.message.classList.remove('decompte');
     this.relancer(this.message);
     this.dureeMessage = s;
   }
@@ -83,7 +81,7 @@ export class Affichage {
     } else if (e.type === 'choc') {
       this.dureeRecompense = 0;
       this.annoncer('Collision', `−${Math.round(e.perte * 3.6)} km/h`, '#ff5a5a', 1.1);
-    } else if (e.type === 'fin') this.attenteFin = 1.4;
+    } else if (e.type === 'fin') this.annoncer(duree(this.course.total), 'Course terminée', '#fff', CONFIG.cinema.arrivee);
   }
 
   /** `dt` : temps réel, insensible au ralenti. */
@@ -114,11 +112,20 @@ export class Affichage {
     this.jauge.style.transform = `scaleX(${v.aspiration.toFixed(2)})`;
     if (c.aspire) this.aspiration.style.setProperty('--c', hex(c.aspire.couleur));
     this.carte.mettreAJour(c, v, dt);
-
-    if (this.attenteFin > 0 && (this.attenteFin -= dt) <= 0) this.afficherFin();
   }
 
-  private afficherFin() {
+  /** Compte à rebours : 3, 2, 1, partez. */
+  decompte(n: number) {
+    this.annoncer(n > 0 ? String(n) : 'Partez', '', n > 0 ? '#fff' : 'var(--neon)', n > 0 ? CONFIG.cinema.decompte : .7);
+    this.message.classList.add('decompte');
+  }
+
+  /** Passage par le noir entre deux scènes. */
+  voiler() { this.relancer(el('voile')); }
+
+  fermerFin() { this.fin.hidden = true; }
+
+  afficherFin() {
     const c = this.course, mini = Math.min(...c.tours);
     el('fin-total').textContent = duree(c.total);
     const r = this.ancienRecord;
@@ -139,7 +146,6 @@ export class Affichage {
     el('fin-serie').textContent = c.meilleureSerie ? `×${c.meilleureSerie}` : '–';
     el('fin-chocs').textContent = String(c.chocs);
     this.fin.hidden = false;
-    el('tableau').classList.add('efface');
     el('rejouer').focus();
   }
 }
