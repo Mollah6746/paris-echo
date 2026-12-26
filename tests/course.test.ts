@@ -112,6 +112,27 @@ describe('contacts', () => {
     expect([c.frolements, c.serie, c.chocs]).toEqual([1, 1, 0]);
     expect(v.nitro).toBeCloseTo(.35, 2);
   });
+  it('un contact léger de côté glisse et coûte peu', () => {
+    const { v, c } = face(0, 2.2, 60, 60);
+    v.trajectoire += .03; // on se rabat doucement contre lui
+    const ev: Evenement[] = [];
+    for (let i = 0; i < 90; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); ev.push(...c.evenements.splice(0)); }
+    expect(ev.some((e) => e.type === 'glissement')).toBe(true);
+    expect(c.chocs).toBe(0);
+    expect(v.vitesse).toBeGreaterThan(57);
+    expect(c.echos[0].jeu).toBeGreaterThan(-.15);
+  });
+  it('un contact de côté violent reste un choc', () => {
+    const { v, c } = face(0, 2.6, 60, 60);
+    v.trajectoire += .35;
+    for (let i = 0; i < 60; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); }
+    expect(c.chocs).toBe(1);
+  });
+  it('la série de frôlements rapporte de plus en plus', () => {
+    const { v, c, e } = face(12, 2.7, 60, 40), gains: number[] = [];
+    for (let k = 0; k < 5; k++) { v.nitro = 0; (c as unknown as { froler: (a: typeof e, b: typeof v) => void }).froler(e, v); gains.push(v.nitro); }
+    expect(gains).toEqual([.15, .21, .28, .36, .36]);
+  });
   it('à l’arrêt ou à contresens, l’écho se traverse', () => {
     for (const [vitesse, sens] of [[0, 1], [30, -1]]) {
       const { v, c } = face(sens > 0 ? -20 : 15, 0, vitesse, 60);

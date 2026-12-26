@@ -61,6 +61,9 @@ const SOMMET_CORPS = /* glsl */ `
   }`;
 const GLSL_MATIERE = /* glsl */ `
   varying vec3 vC, vN, vV, vL; varying vec4 vEtat; varying float vRole, vD, vA;
+  /** Au-delà de 1, etat.y porte la mise en valeur « bonne distance ». */
+  #define SOLIDE min(vEtat.y, 1.)
+  #define PROCHE max(vEtat.y - 1., 0.)
   /** Bord de matière en formation : la carrosserie se condense à partir de grains. */
   float formation() {
     if (vEtat.x >= 1.) return 9.;
@@ -97,12 +100,15 @@ const matCorps = () => corps({
         a = mix(.46, .60, vitre) + .3 * bord;
       }
       // Traversable : seulement un contour strié, clairement immatériel
-      float fantome = 1. - vEtat.y;
+      float fantome = 1. - SOLIDE;
       float raie = .25 + .75 * step(.5, fract(gl_FragCoord.y / 6.));
       c *= mix(1., .62 * raie, fantome); a *= mix(1., .22, fantome);
       c += clair * 2.5 * (1. - smoothstep(0., .10, f));
       // De loin, la matière s'illumine : on ne la confond pas avec une voiture garée
-      c = mix(c, c * 1.5 + vC * .42, smoothstep(12., 60., vD) * vEtat.y);
+      c = mix(c, c * 1.5 + vC * .42, smoothstep(12., 60., vD) * SOLIDE);
+      // Bonne distance pour un frôlement : la bordure s'embrase et bat
+      c += mix(clair, vec3(1.), .5) * PROCHE * (.75 + .25 * sin(temps * 26.)) * (3.4 * smoothstep(.55, .12, nv) + .25);
+      a = max(a, PROCHE * smoothstep(.55, .2, nv));
       float loin = exp(-vD * vD * densite * densite * .35);
       gl_FragColor = vec4(c * loin, a) * vA;
     }`,
@@ -116,14 +122,14 @@ const matReflet = () => corps({
       if (formation() < 0. || vRole > 5.5) discard;
       float g = hash(vec3(floor(gl_FragCoord.x / 3.), 1., 1.));
       float force = vRole > 1.5 && vRole < 3.5 ? 1.1 : .16 + .30 * pow(1. - abs(dot(normalize(vN), normalize(vV))), 2.);
-      gl_FragColor = vec4(vC * force * (.55 + .45 * g) * exp(-vL.y * 1.1) * vA * (.45 + .55 * vEtat.y), 1.);
+      gl_FragColor = vec4(vC * force * (.55 + .45 * g) * exp(-vL.y * 1.1) * vA * (.45 + .55 * SOLIDE), 1.);
     }`,
 });
 
 /** Lueur au sol : un simple halo peint, aucune vraie lumière. */
 const matSol = () => materiau({
   transparent: true, depthWrite: false, blending: AdditiveBlending,
-  vertexShader: 'attribute vec4 teinte; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = teinte; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
+  vertexShader: 'attribute vec4 teinte, etat; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = teinte; c.rgb *= 1. + 1.6 * max(etat.y - 1., 0.); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.); }',
   fragmentShader: /* glsl */ `varying vec2 p; varying vec4 c;
     void main() {
       vec2 q = abs(p) - vec2(.72, 1.85);
@@ -206,6 +212,7 @@ export class Echos {
   private naissant: Echo | null = null;
   private readonly solidite = new Float32Array(NOMBRE);
   private readonly nitro = new Float32Array(NOMBRE);
+  private readonly proche = new Float32Array(NOMBRE);
   private readonly voile = new Float32Array(NOMBRE);
   private readonly couleurs = CONFIG.echos.couleurs.map((c) => new Color(c));
   /** Poses interpolées de l'image, dans l'ordre des échos. */
@@ -224,6 +231,7 @@ export class Echos {
     g.setAttribute('teinte', this.teinte);
     const sol = new PlaneGeometry(6.4, 9.2).rotateX(-Math.PI / 2);
     sol.setAttribute('teinte', this.teinte);
+    sol.setAttribute('etat', this.etat);
     const calque = (geo: BufferGeometry, mat: ShaderMaterial, ordre: number) => {
       const x = new InstancedMesh(geo, mat, NOMBRE);
       x.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -288,11 +296,12 @@ export class Echos {
 
       this.solidite[i] = amortir(this.solidite[i], e.solide ? 1 : 0, 9, dt);
       this.nitro[i] = amortir(this.nitro[i], p.nitro ? 1 : 0, 14, dt);
+      this.proche[i] = amortir(this.proche[i], e.proche && e.solide ? 1 : 0, 16, dt);
       // Entre la caméra et la voiture, il s'efface pour ne jamais boucher la vue.
-      const gene = e.devant < 1 && e.devant > -11 && Math.abs(e.gauche) < 3.4;
+      const gene = !e.proche && e.devant < 1 && e.devant > -11 && Math.abs(e.gauche) < 3.4;
       this.voile[i] = amortir(this.voile[i], gene ? .16 : 1, 8, dt);
       const forme = e.age < 1.5 ? lisser(-.12, .8, age) : 1;
-      etat.setXYZW(i, forme >= .995 ? 1 : forme, this.solidite[i], this.nitro[i], borner(p.direction * .42 - p.glisse * .95, -.52, .52));
+      etat.setXYZW(i, forme >= .995 ? 1 : forme, this.solidite[i] + this.proche[i], this.nitro[i], borner(p.direction * .42 - p.glisse * .95, -.52, .52));
       teinte.setXYZW(i, c.r, c.g, c.b, this.voile[i] * Math.min(1, forme * 1.6));
 
       // Sillage : relu dans l'enregistrement, donc exactement sur la trace

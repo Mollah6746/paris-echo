@@ -73,10 +73,13 @@ export class Affichage {
     else if (e.type === 'tour' && e.numero < CONFIG.course.tours) {
       this.annoncer(duree(e.temps), e.ecart === null ? `Tour ${e.numero}` : `Tour ${e.numero} : ${ecart(e.ecart)} s${e.record ? ', meilleur tour' : ''}`, hex(CONFIG.echos.couleurs[e.numero - 1]), 2.6);
     } else if (e.type === 'frolement') {
-      this.serie.set(e.serie > 1 ? `Série de frôlements ×${e.serie}` : 'Frôlement');
+      const rang = Math.min(e.serie, 4);
+      this.serie.set(e.serie > 1 ? `×${e.serie}` : 'Frôlement');
+      this.recompense.dataset.rang = String(rang);
+      if (rang > 1) { const l = el('lueur'); l.style.setProperty('--c', hex(e.echo.couleur)); l.style.setProperty('--f', String((rang - 1) / 3)); this.relancer(l); }
       this.recompense.style.setProperty('--c', hex(e.echo.couleur));
       this.relancer(this.recompense);
-      this.dureeRecompense = 1.5;
+      this.dureeRecompense = 1.4 + .2 * rang;
       this.dureeMessage = 0;
     } else if (e.type === 'choc') {
       this.dureeRecompense = 0;

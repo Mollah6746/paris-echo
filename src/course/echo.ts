@@ -26,6 +26,11 @@ export class Echo {
   /** Temps passé flanc contre flanc ; il faut se dégager pour compter un nouveau frôlement. */
   tempsFlanc = 0;
   pretFrolement = true;
+  /** Vrai quand le joueur est à la bonne distance pour un frôlement : la bordure s'illumine. */
+  proche = false;
+  /** Durée du contact glissant en cours. */
+  tempsGlisse = 0;
+  dernierGlissement = -99;
   private readonly dx: number;
   private readonly dz: number;
   private readonly dcap: number;

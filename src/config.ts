@@ -113,8 +113,13 @@ export const CONFIG = {
     alerte: { distance: 45, proche: 11 },
 
     choc: { perteMin: 5, partRelative: 0.32, perteMax: 20, deviation: 0.05 },
-    /** Croiser un écho à moins de `ecartMax` mètres, ou rester flanc contre flanc pendant `tenue` secondes. */
-    frolement: { ecartMax: 1.35, tenue: 0.3, gain: 0.15, gainSerie: 0.04, serieMax: 5, dureeSerie: 7, delai: 1.5, ralenti: 0.34, dureeRalenti: 0.34 },
+    /** Contact léger de côté : les carrosseries glissent l'une contre l'autre. `frottement` en m/s perdus par seconde. */
+    glissement: { choc: 0.8, frottement: 5, vitesseLaterale: 8, deviation: 0.012, dureeMax: 0.9 },
+    /**
+     * Croiser un écho à moins de `ecartMax` mètres, ou rester flanc contre flanc pendant `tenue` secondes.
+     * `gains` : nitro gagnée au 1er, 2e, 3e, puis à partir du 4e frôlement d'affilée.
+     */
+    frolement: { ecartMax: 1.95, tenue: 0.3, gains: [0.15, 0.21, 0.28, 0.36], dureeSerie: 8, delai: 1.2, ralenti: 0.34, dureeRalenti: 0.34 },
     /** Pleine force au contact, `forceLoin` en limite de portée. */
     aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11 },
   },
@@ -211,6 +216,8 @@ export const CONFIG = {
     gpuConfort: 11.5,
     /** Qualité automatique : sous cette cadence pendant `delaiBaisse` secondes, on passe en qualité basse. */
     ipsMin: 45,
+    /** Écran-titre sans aucun geste : au bout de ce délai (s), le jeu se met au ralenti pour laisser la machine tranquille. */
+    delaiRepos: 40,
     delaiBaisse: 2,
     /** Retour en qualité moyenne si la carte graphique est restée très à l'aise pendant ce temps (s). */
     gpuLibre: 5.2,

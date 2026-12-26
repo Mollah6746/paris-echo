@@ -28,17 +28,29 @@ const hz = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 class Table {
   readonly bruit: AudioBuffer;
+  /** Bruit et salles, calculés une fois pour toutes les mesures. */
+  private static readonly gardes = new Map<string, AudioBuffer>();
+  private static garder(cle: string, creer: () => AudioBuffer) {
+    let b = this.gardes.get(cle);
+    if (!b) this.gardes.set(cle, b = creer());
+    return b;
+  }
+
   constructor(readonly c: OfflineAudioContext) {
-    const r = hasard(12);
-    this.bruit = c.createBuffer(1, c.sampleRate, c.sampleRate);
-    const d = this.bruit.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+    this.bruit = Table.garder('bruit', () => {
+      const r = hasard(12), b = c.createBuffer(1, c.sampleRate, c.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
+      return b;
+    });
   }
 
   /** Salle artificielle : un bruit qui s'éteint. */
   salle(s: number, sortie: AudioNode, niveau: number) {
-    const { c } = this, n = Math.floor(s * c.sampleRate), b = c.createBuffer(2, n, c.sampleRate), r = hasard(8);
-    for (let k = 0; k < 2; k++) { const d = b.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (r() * 2 - 1) * (1 - i / n) ** 2.4; }
+    const { c } = this, b = Table.garder(`salle${s}`, () => {
+      const n = Math.floor(s * c.sampleRate), t = c.createBuffer(2, n, c.sampleRate), r = hasard(8);
+      for (let k = 0; k < 2; k++) { const d = t.getChannelData(k); for (let i = 0; i < n; i++) d[i] = (r() * 2 - 1) * (1 - i / n) ** 2.4; }
+      return t;
+    });
     const v = c.createConvolver(), g = c.createGain();
     v.buffer = b; g.gain.value = niveau;
     v.connect(g).connect(sortie);
@@ -130,25 +142,30 @@ function ecrire(couche: number, mesure: number, k: Table, sortie: AudioNode, sal
 /** Durée laissée aux résonances après chaque mesure (s). */
 const QUEUE = 1.9;
 const FREQUENCE = 44100;
+/** Gain qui amène la crête de chaque couche au niveau voulu. Mesuré par outils/son.mjs : la musique est toujours la même. */
+export const GAINS = [1.42, 1.4, .64, 2.92, 1.73];
+
+/** Rend la main au jeu : aucune étape du calcul ne doit retarder une image. */
+const souffler = () => new Promise<void>((r) => setTimeout(r, 0));
 
 /**
  * Calcule une couche, mesure par mesure : bien plus rapide qu'une longue boucle, car peu de notes existent à la fois.
  * Les résonances débordent sur la mesure suivante, et celles de la fin retombent sur le début : la boucle est invisible.
  */
-export async function preparerCouche(couche: number): Promise<AudioBuffer> {
+export async function preparerCouche(couche: number, gain = GAINS[couche] * NIVEAUX[couche]): Promise<AudioBuffer> {
   const n = Math.round(DUREE_BOUCLE * FREQUENCE), b = new AudioBuffer({ length: n, numberOfChannels: 2, sampleRate: FREQUENCE });
   for (let m = 0; m < MESURES; m++) {
+    await souffler();
     const c = new OfflineAudioContext(2, Math.ceil((DUREE_MESURE + QUEUE) * FREQUENCE), FREQUENCE), k = new Table(c), sortie = c.createGain();
+    sortie.gain.value = gain;
     sortie.connect(c.destination);
     ecrire(couche, m, k, sortie, k.salle(couche === 2 ? .35 : 1.5, sortie, couche === 2 ? .5 : .32));
     const rendu = await c.startRendering(), debut = Math.round(m * DUREE_MESURE * FREQUENCE);
     for (let v = 0; v < 2; v++) {
+      await souffler();
       const x = rendu.getChannelData(v), d = b.getChannelData(v);
-      for (let i = 0; i < x.length; i++) d[(debut + i) % n] += x[i];
+      for (let i = 0, j = debut; i < x.length; i++) { d[j] += x[i]; if (++j === n) j = 0; }
     }
   }
-  let crete = 1e-6;
-  for (let v = 0; v < 2; v++) for (const x of b.getChannelData(v)) crete = Math.max(crete, Math.abs(x));
-  for (let v = 0; v < 2; v++) { const d = b.getChannelData(v), g = NIVEAUX[couche] / crete; for (let i = 0; i < n; i++) d[i] *= g; }
   return b;
 }

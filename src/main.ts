@@ -56,20 +56,23 @@ function demarrer() {
   document.addEventListener('visibilitychange', () => { if (jeu.automatique) return; if (document.hidden && enCourse()) pause(true); else if (!enPause) jeu.son.suspendre(document.hidden); });
   // Fenêtre à l'arrière-plan : on met en pause, et on laisse le processeur graphique tranquille.
   addEventListener('blur', () => { if (!jeu.automatique && enCourse()) pause(true); });
-  let imagesPause = 0, prochaine = 0;
+  // Écran-titre ou résultats laissés ouverts sans rien toucher : 10 images/s suffisent, la machine se repose.
+  let imagesPause = 0, prochaine = 0, dernierGeste = performance.now();
+  for (const g of ['keydown', 'pointerdown', 'pointermove', 'focus']) addEventListener(g, () => { dernierGeste = performance.now(); });
+  const repos = (t: number) => !jeu.automatique && !enCourse() && t - dernierGeste > CONFIG.rendu.delaiRepos * 1000;
   addEventListener('resize', () => { imagesPause = 0; });
 
   const image = (t: number) => {
     // En pause, l'image est fixe : inutile de la redessiner. À l'arrière-plan, 10 images/s suffisent.
     if (!enPause) imagesPause = 0;
     else if (++imagesPause > 3) { precedent = t; return; }
-    if (!document.hasFocus()) { if (t < prochaine) return; prochaine = t + 100; }
+    if (!document.hasFocus() || repos(t)) { if (t < prochaine) return; prochaine = t + 100; }
     // Après un chargement lent, la première image peut être datée d'avant `precedent`.
     const dt = Math.max(0, Math.min((t - precedent) / 1000, 0.1));
     const avantImage = precedent;
     precedent = t;
     if (!enPause) {
-      if (document.hasFocus()) jeu.rendu.surveiller((t - avantImage) / 1000);
+      if (document.hasFocus() && !repos(t)) jeu.rendu.surveiller((t - avantImage) / 1000);
       jeu.mettreAJour(dt);
       if (jeu.vehicule.vitesse > 5) conduite += dt;
       if (conduite > 9) el('aide').classList.add('efface');

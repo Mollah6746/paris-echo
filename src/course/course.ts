@@ -11,6 +11,8 @@ export type Evenement =
   | { type: 'tour'; numero: number; temps: number; ecart: number | null; record: boolean }
   | { type: 'naissance'; echo: Echo }
   | { type: 'choc'; echo: Echo; perte: number }
+  /** Contact léger, flanc contre flanc. */
+  | { type: 'glissement'; echo: Echo }
   | { type: 'frolement'; echo: Echo; serie: number }
   | { type: 'fin' };
 
@@ -184,12 +186,20 @@ export class Course {
       e.approche = -Math.sign(e.devant) * relative;
       const loin = Math.abs(e.devant) > 45 || Math.abs(e.gauche) > 20;
       e.jeu = loin ? 99 : jeuEntre(v.x, v.z, v.cap, p.x, p.z, p.trajectoire + p.glisse);
+      e.proche = false;
       if (!contact || e.age < e.traversableJusqua) { e.solide = false; continue; }
       // Il ne redevient solide qu'une fois dégagé : jamais de choc surgi de nulle part.
       if (!e.solide) { if (e.jeu < .5) continue; e.solide = true; }
 
-      if (e.jeu < 0) { this.heurter(e, v, relative); continue; }
+      if (e.jeu < 0) {
+        const G = E.glissement, versLui = p.vitesse * Math.sin(p.trajectoire - v.trajectoire) * -Math.sign(e.gauche);
+        const cote = Math.abs(e.gauche) > 1.1 && Math.abs(e.devant) < 4 && versLui < G.vitesseLaterale;
+        if (cote && (e.tempsGlisse += dt) < G.dureeMax) this.glisser(e, v, dt); else this.heurter(e, v, relative, cote);
+        continue;
+      }
+      if (e.jeu > .25) e.tempsGlisse = 0;
       const F = E.frolement;
+      e.proche = Math.abs(e.devant) < 5.5 && e.jeu < F.ecartMax;
       const flanc = Math.abs(e.devant) < 3.2 && e.jeu < F.ecartMax, croise = avant * e.devant <= 0 && avant !== e.devant;
       e.tempsFlanc = flanc ? e.tempsFlanc + dt : 0;
       if (Math.abs(e.devant) > 5 || e.jeu > F.ecartMax + .6) e.pretFrolement = true;
@@ -208,9 +218,30 @@ export class Course {
     if (this.serie && this.horloge > this.finSerie) this.serie = 0;
   }
 
+  /** Contact léger de côté : on est repoussé contre le flanc, on frotte un peu, la série continue. */
+  private glisser(e: Echo, v: Vehicule, dt: number) {
+    const G = CONFIG.echos.glissement, s = Math.sign(e.gauche), pousse = Math.min(-e.jeu, .12);
+    v.x -= Math.cos(v.trajectoire) * s * pousse;
+    v.z += Math.sin(v.trajectoire) * s * pousse;
+    v.vitesse = Math.max(0, v.vitesse - G.frottement * dt);
+    // Toucher n'est pas frôler : il faut se dégager pour gagner de la nitro
+    e.pretFrolement = false;
+    e.tempsFlanc = 0;
+    if (this.horloge - e.dernierGlissement > .6) {
+      v.vitesse = Math.max(0, v.vitesse - G.choc);
+      v.trajectoire = angle(v.trajectoire - s * G.deviation);
+      this.moments.push(this.temps);
+      this.evenements.push({ type: 'glissement', echo: e });
+    }
+    e.dernierGlissement = this.horloge;
+  }
+
   /** Perte de vitesse franche, mais l'écho devient aussitôt traversable : on n'est jamais bloqué. */
-  private heurter(e: Echo, v: Vehicule, relative: number) {
+  private heurter(e: Echo, v: Vehicule, relative: number, coince: boolean) {
     const C = CONFIG.echos.choc;
+    e.tempsGlisse = 0;
+    // Coincé contre un mur : l'écho devient simplement traversable
+    if (coince) { e.solide = false; e.traversableJusqua = e.age + CONFIG.echos.graceChoc; return; }
     const perte = Math.min(borner(C.perteMin + Math.abs(relative) * C.partRelative, C.perteMin, C.perteMax), v.vitesse * .5);
     v.vitesse -= perte;
     v.trajectoire = angle(v.trajectoire - Math.sign(e.gauche || 1) * C.deviation);
@@ -232,7 +263,7 @@ export class Course {
     this.serie++;
     this.meilleureSerie = Math.max(this.meilleureSerie, this.serie);
     this.finSerie = this.horloge + F.dureeSerie;
-    v.nitro = Math.min(1, v.nitro + F.gain + F.gainSerie * Math.min(this.serie - 1, F.serieMax));
+    v.nitro = Math.min(1, v.nitro + F.gains[Math.min(this.serie, F.gains.length) - 1]);
     this.evenements.push({ type: 'frolement', echo: e, serie: this.serie });
   }
 

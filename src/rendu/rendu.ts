@@ -43,11 +43,11 @@ const finale = () => new ShaderMaterial({
   uniforms: {
     scene: { value: null }, halo: { value: null }, zone: { value: 1 }, bloom: { value: CONFIG.rendu.bloomForce },
     exposition: { value: CONFIG.rendu.exposition }, vignettage: { value: CONFIG.rendu.vignettage }, temps: { value: 0 }, format: { value: 1 },
-    flou: { value: 0 }, fuite: { value: new Vector2(.5, .55) }, onde: { value: 0 }, epicentre: { value: new Vector2(.5, .35) }, texel: { value: new Vector2() },
+    flou: { value: 0 }, fuite: { value: new Vector2(.5, .55) }, onde: { value: 0 }, forceOnde: { value: 1 }, epicentre: { value: new Vector2(.5, .35) }, texel: { value: new Vector2() },
   },
   vertexShader: SOMMET,
   fragmentShader: /* glsl */ `
-    varying vec2 q; uniform sampler2D scene, halo; uniform float zone, bloom, exposition, vignettage, temps, format, flou, onde;
+    varying vec2 q; uniform sampler2D scene, halo; uniform float zone, bloom, exposition, vignettage, temps, format, flou, onde, forceOnde;
     uniform vec2 fuite, epicentre, texel;
     vec3 lire(vec2 p) { return min(texture2D(scene, clamp(p, vec2(0.), 1. - texel) * zone).rgb, vec3(40.)); }
     vec3 film(vec3 x) {
@@ -64,7 +64,7 @@ const finale = () => new ShaderMaterial({
       if (onde > 0.) {
         vec2 d = (q - epicentre) * vec2(format, 1.);
         float r = length(d), front = onde * 1.25;
-        anneau = exp(-pow((r - front) / .055, 2.)) * (1. - onde) * (1. - onde);
+        anneau = exp(-pow((r - front) / .055, 2.)) * (1. - onde) * (1. - onde) * forceOnde;
         p -= d / max(r, 1e-3) * anneau * .028;
       }
       vec3 c;
@@ -182,7 +182,8 @@ export class Rendu {
     this.echelle = borner(this.echelle + pas, min, 1);
   }
 
-  declencherOnde() { this.onde = 0.03; }
+  declencherOnde(force = 1) { this.onde = 0.03; this.forceOnde = force; }
+  private forceOnde = 1;
   avancer(dt: number) { this.onde = Math.min(1, this.onde + dt * 1.9); }
 
   dessiner(dt: number, vitesse = 0) {
@@ -219,6 +220,7 @@ export class Rendu {
     u.scene.value = this.cible.texture;
     u.halo.value = this.halos[0].texture;
     u.zone.value = s;
+    u.forceOnde.value = this.forceOnde;
     u.onde.value = this.onde < 1 ? this.onde : 0;
     u.flou.value = this.qualite.flou ? vitesse * CONFIG.rendu.flouVitesse : 0;
     u.temps.value = (u.temps.value + dt * 60) % 997;

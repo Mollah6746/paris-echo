@@ -42,6 +42,8 @@ export class Jeu {
   /** Flou de vitesse de l'image ; nul quand la caméra est posée au bord de la piste. */
   private flou = 1;
   private gaz = false;
+  /** Néons ravivés par une série de frôlements ; retombe vite. */
+  private eclat = 0;
   readonly piste = new Piste(PISTE_ESSAI);
   readonly vehicule = new Vehicule(this.piste);
   readonly voiture = new Voiture();
@@ -228,6 +230,8 @@ export class Jeu {
     this.voiture.groupe.position.set(x, 0, z);
     this.voiture.groupe.rotation.y = a.cap + angle(v.cap - a.cap) * t;
     this.voiture.groupe.updateMatrixWorld();
+    this.eclat = amortir(this.eclat, 0, 2.2, reel);
+    if (this.etape === 'course') this.voiture.neons = 1 + this.eclat * .7;
     this.voiture.mettreAJour(v, dt);
     const reste = simule ? pas - this.cumul : 0;
     for (const e of this.course.evenements) {
@@ -240,8 +244,16 @@ export class Jeu {
         choc = Math.max(choc, 8 + e.perte * .6);
         this.effets.heurt(v, e.echo);
       } else if (e.type === 'frolement') {
-        this.ralenti = CONFIG.echos.frolement.dureeRalenti;
+        // Plus la série est longue, plus l'effet est fort
+        const rang = Math.min(e.serie, 4);
+        this.ralenti = CONFIG.echos.frolement.dureeRalenti + .05 * (rang - 1);
+        this.eclat = rang - 1;
+        if (rang > 1) { this.effets.serie(v, this.voiture, e.echo.couleur, rang); this.rendu.declencherOnde(.35 * rang); }
+        if (rang > 2) { COMMUN.onde.value.set(x, z, 0, .3 * rang); COMMUN.ondeCouleur.value = new Color(e.echo.couleur); }
         this.son.frolement(-Math.sign(e.echo.gauche) || 1, e.serie);
+      } else if (e.type === 'glissement') {
+        this.effets.frotter(v, e.echo);
+        this.son.frottement(-Math.sign(e.echo.gauche) || 1);
       } else if (e.type === 'fin') {
         this.son.arrivee();
         this.passerA('arrivee');

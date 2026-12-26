@@ -59,6 +59,24 @@ export class Effets {
     for (let i = 0; i < 9; i++) this.fumee.emettre(this.p, vx * .7, vz * .7, .55, this.couleur);
   }
 
+  /** Contact glissant : quelques étincelles le long du flanc. */
+  frotter(v: Vehicule, e: Echo) {
+    const x = (v.x + e.pose.x) / 2, z = (v.z + e.pose.z) / 2, vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse;
+    for (let i = 0; i < 16; i++) this.etincelles.emettre(this.p.set(x, .3 + Math.random() * .4, z), vx * .8, 1.6, vz * .8, 6);
+  }
+
+  /** Série de frôlements : gerbe de plus en plus fournie autour de la voiture, à partir du deuxième. */
+  serie(v: Vehicule, voiture: Voiture, couleur: number, rang: number) {
+    const vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse;
+    this.couleur.setHex(couleur);
+    for (let i = 0; i < (rang - 1) * 34; i++) {
+      this.p.set((i % 2 ? 1 : -1) * (.9 + Math.random() * .3), .2 + Math.random() * .5, -2 + Math.random() * 3.4);
+      voiture.groupe.localToWorld(this.p);
+      this.etincelles.emettre(this.p, vx * .86, 2 + rang, vz * .86, 4 + rang * 2.2);
+    }
+    for (let i = 0; i < (rang - 1) * 5; i++) this.fumee.emettre(voiture.positionRoue(true, i % 2 ? 1 : -1, this.p), vx * .75, vz * .75, .28 + .08 * rang, this.couleur);
+  }
+
   /** `choc` et `coteMur` : maximum observé sur les pas de simulation de l'image. */
   mettreAJour(v: Vehicule, voiture: Voiture, dt: number, choc: number, coteMur: number) {
     const p = this.p;

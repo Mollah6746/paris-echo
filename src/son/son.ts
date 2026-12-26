@@ -216,7 +216,17 @@ export class Son {
   frolement(cote: number, serie: number) {
     if (!this.pret) return;
     this.souffle(420, 3600, .62, .85, cote * .9, -cote * .5);
-    [0, 4, 7].forEach((n, i) => this.ton(880 * 2 ** ((n + Math.min(serie - 1, 5) * 2) / 12), .22, .10, 'triangle', .05 + i * .055));
+    // L'accord monte et s'étoffe avec la série
+    const rang = Math.min(serie, 4);
+    [0, 4, 7, 12, 16, 19].slice(0, 2 + rang).forEach((n, i) => this.ton(880 * 2 ** ((n + (rang - 1) * 2) / 12), .22 + .05 * rang, .08 + .015 * rang, 'triangle', .05 + i * .05));
+    if (rang > 2) this.ton(70, .5, .16 * rang, 'sine', 0, 48);
+    if (rang > 3) this.souffle(300, 6000, .9, .45, -.5, .5);
+  }
+  /** Carrosseries qui frottent. */
+  frottement(cote: number) {
+    if (!this.pret) return;
+    this.souffle(3100, 1700, .30, .42, cote * .6);
+    this.ton(170, .14, .22, 'sine', 0, 90);
   }
   choc(force: number) {
     if (!this.pret) return;
