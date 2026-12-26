@@ -8,7 +8,9 @@ import { bouffee } from '../rendu/textures';
 /** Fumée de pneus : grise et froide, éclairée par les néons près du sol. */
 export class Fumee {
   readonly maillage: Mesh;
-  private readonly n = 260;
+  private readonly n = 380;
+  private readonly teinte = new Float32Array(this.n * 3);
+  private readonly neon: Color;
   private readonly pos = new Float32Array(this.n * 4);
   private readonly etat = new Float32Array(this.n * 3);
   private readonly vit = new Float32Array(this.n * 3);
@@ -23,14 +25,16 @@ export class Fumee {
     this.geo.setAttribute('position', plan.attributes.position);
     this.geo.setAttribute('place', new InstancedBufferAttribute(this.pos, 4).setUsage(DynamicDrawUsage));
     this.geo.setAttribute('etat', new InstancedBufferAttribute(this.etat, 3).setUsage(DynamicDrawUsage));
+    this.geo.setAttribute('teinte', new InstancedBufferAttribute(this.teinte, 3).setUsage(DynamicDrawUsage));
+    this.neon = new Color(neon);
     this.geo.instanceCount = this.n;
     this.maillage = new Mesh(this.geo, new ShaderMaterial({
       transparent: true, depthWrite: false, blending: NormalBlending,
-      uniforms: { t: { value: bouffee() }, neon: { value: new Color(neon) } },
+      uniforms: { t: { value: bouffee() } },
       vertexShader: /* glsl */ `
-        attribute vec4 place; attribute vec3 etat; varying vec2 q; varying float a, age, haut;
+        attribute vec4 place; attribute vec3 etat, teinte; varying vec2 q; varying float a, age, haut; varying vec3 neon;
         void main() {
-          a = etat.x; age = etat.y;
+          a = etat.x; age = etat.y; neon = teinte;
           float c = cos(etat.z), s = sin(etat.z);
           vec2 p = mat2(c, s, -s, c) * position.xy;
           q = position.xy + .5; haut = place.y + p.y * place.w;
@@ -40,7 +44,7 @@ export class Fumee {
           gl_Position = projectionMatrix * m;
         }`,
       fragmentShader: /* glsl */ `
-        varying vec2 q; varying float a, age, haut; uniform sampler2D t; uniform vec3 neon;
+        varying vec2 q; varying float a, age, haut; uniform sampler2D t; varying vec3 neon;
         void main() {
           float d = texture2D(t, q).r * a;
           if (d < .004) discard;
@@ -53,7 +57,7 @@ export class Fumee {
     this.maillage.renderOrder = 4;
   }
 
-  emettre(p: Vector3, vx: number, vz: number, force: number) {
+  emettre(p: Vector3, vx: number, vz: number, force: number, couleur: Color = this.neon) {
     const i = this.suivant = (this.suivant + 1) % this.n, r = Math.random;
     this.pos.set([p.x + (r() - .5) * .3, .16 + r() * .12, p.z + (r() - .5) * .3, .5 + r() * .3], i * 4);
     this.vit.set([vx + (r() - .5) * 2.2, .55 + r() * .9, vz + (r() - .5) * 2.2], i * 3);
@@ -62,6 +66,7 @@ export class Fumee {
     this.etat[i * 3 + 2] = r() * 6.28;
     this.etat[i * 3] = force;
     this.forces[i] = force;
+    this.teinte.set([couleur.r, couleur.g, couleur.b], i * 3);
   }
   private readonly forces = new Float32Array(this.n);
 
@@ -77,7 +82,7 @@ export class Fumee {
       this.etat[i * 3 + 1] = t;
       this.etat[i * 3 + 2] += dt * (i % 2 ? .5 : -.5);
     }
-    this.geo.attributes.place.needsUpdate = this.geo.attributes.etat.needsUpdate = true;
+    this.geo.attributes.place.needsUpdate = this.geo.attributes.etat.needsUpdate = this.geo.attributes.teinte.needsUpdate = true;
   }
 }
 

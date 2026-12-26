@@ -1,6 +1,8 @@
-import { Group, Vector3 } from 'three';
+import { Color, Group, Vector3 } from 'three';
 import { borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
+import type { Echo } from '../course/echo';
+import type { Pose } from '../course/trace';
 import type { Voiture } from '../voiture/voiture';
 import { humidite } from '../rendu/textures';
 import { Fumee, Traces, Traits } from './particules';
@@ -16,6 +18,8 @@ export class Effets {
   private resteEmbruns = 0;
   private readonly traces: Traces;
   private readonly p = new Vector3();
+  private readonly couleur = new Color();
+  private resteEchos = 0;
   private reste = 0;
   private resteEtincelles = 0;
 
@@ -25,6 +29,34 @@ export class Effets {
     this.embruns = new Fumee(neon, true);
     this.groupe.add(this.embruns.maillage, this.gouttes.maillage);
     this.groupe.add(this.fumee.maillage, this.etincelles.maillage, this.traces.maillage);
+  }
+
+  /** Fumée colorée des échos en drift. */
+  echos(echos: readonly Echo[], poses: readonly Pose[], dt: number) {
+    this.resteEchos += dt * 34;
+    const n = Math.floor(this.resteEchos);
+    this.resteEchos -= n;
+    echos.forEach((e, i) => {
+      const p = poses[i], travers = borner((Math.abs(p.glisse) - .13) / .5, 0, 1);
+      if (travers < .05 || p.vitesse < 10 || e.devant < -30 || e.devant > 130) return;
+      this.couleur.setHex(e.couleur);
+      const sin = Math.sin(p.trajectoire + p.glisse), cos = Math.cos(p.trajectoire + p.glisse);
+      const vx = Math.sin(p.trajectoire) * p.vitesse, vz = Math.cos(p.trajectoire) * p.vitesse;
+      for (let k = 0; k < n; k++) {
+        const s = Math.random() < .5 ? .8 : -.8, t = Math.random() * dt;
+        this.p.set(p.x + cos * s - sin * 1.34 - vx * t, 0, p.z - sin * s - cos * 1.34 - vz * t);
+        this.fumee.emettre(this.p, vx * .2, vz * .2, .22 + .32 * travers, this.couleur);
+      }
+    });
+  }
+
+  /** Choc avec un écho : gerbe d'étincelles et bouffée de sa couleur au point de contact. */
+  heurt(v: Vehicule, e: Echo) {
+    const x = (v.x + e.pose.x) / 2, z = (v.z + e.pose.z) / 2;
+    const vx = Math.sin(v.trajectoire) * v.vitesse, vz = Math.cos(v.trajectoire) * v.vitesse;
+    this.couleur.setHex(e.couleur);
+    for (let i = 0; i < 60; i++) this.etincelles.emettre(this.p.set(x, .3 + Math.random() * .5, z), vx * .8, 2.6, vz * .8, 13);
+    for (let i = 0; i < 9; i++) this.fumee.emettre(this.p, vx * .7, vz * .7, .55, this.couleur);
   }
 
   /** `choc` et `coteMur` : maximum observé sur les pas de simulation de l'image. */

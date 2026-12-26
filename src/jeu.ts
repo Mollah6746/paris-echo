@@ -1,10 +1,14 @@
-import { FogExp2, HemisphereLight, MeshStandardMaterial, Scene, type Mesh, type Object3D } from 'three';
+import { Color, FogExp2, HemisphereLight, MeshStandardMaterial, Scene, type Mesh, type Object3D } from 'three';
 import { CONFIG, type Qualite } from './config';
-import { angle, borner } from './coeur/maths';
-import { piloter } from './conduite/pilote';
+import { amortir, angle, borner } from './coeur/maths';
+import { PiloteDemo } from './conduite/pilote';
 import { COMMANDES_NEUTRES, Vehicule, type Commandes } from './conduite/vehicule';
+import { Course } from './course/course';
+import { Records } from './course/records';
+import { LignesAir } from './effets/air';
 import { Effets } from './effets/effets';
 import { Pluie } from './effets/pluie';
+import { Affichage } from './interface/affichage';
 import { Tableau } from './interface/tableau';
 import { creerCiel, creerReflets } from './monde/ciel';
 import { COMMUN } from './monde/commun';
@@ -12,12 +16,22 @@ import { Decor } from './monde/decor';
 import { PISTE_ESSAI, Piste } from './monde/piste';
 import { CameraPoursuite } from './rendu/camera';
 import { Rendu } from './rendu/rendu';
+import { Echos } from './voiture/echos';
 import { Voiture } from './voiture/voiture';
 
 export class Jeu {
   readonly piste = new Piste(PISTE_ESSAI);
   readonly vehicule = new Vehicule(this.piste);
   readonly voiture = new Voiture();
+  readonly records: Records;
+  readonly course: Course;
+  readonly demo: PiloteDemo;
+  private readonly echos = new Echos();
+  private readonly air = new LignesAir();
+  private readonly affichage: Affichage;
+  /** Temps restant du court ralenti des frôlements, et vitesse actuelle du temps. */
+  private ralenti = 0;
+  private allure = 1;
   readonly scene = new Scene();
   readonly vue = new CameraPoursuite();
   readonly rendu: Rendu;
@@ -33,7 +47,13 @@ export class Jeu {
   private cumul = 0;
   private avant = { x: 0, z: 0, cap: 0 };
 
-  constructor(conteneur: HTMLElement, qualite: Qualite) {
+  /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
+  constructor(conteneur: HTMLElement, qualite: Qualite, demonstration = false) {
+    this.automatique = demonstration;
+    this.records = new Records(this.piste.definition.nom, !demonstration);
+    this.course = new Course(this.piste, this.records);
+    this.demo = new PiloteDemo(this.piste, this.course);
+    this.affichage = new Affichage(this.course, this.records, this.piste);
     this.rendu = new Rendu(conteneur, this.scene, this.vue.camera, qualite);
     const s = this.scene;
     s.fog = new FogExp2(CONFIG.palette.brume, CONFIG.ambiance.densiteBrume);
@@ -41,16 +61,17 @@ export class Jeu {
     const anisotropie = Math.min(8, this.rendu.gl.capabilities.getMaxAnisotropy());
     this.decor = new Decor(this.piste, anisotropie);
     this.pluie = new Pluie(this.rendu.qualite.pluie);
-    this.voiture.refletVisible = this.rendu.qualite.refletVoiture;
+    this.voiture.refletVisible = this.echos.refletVisible = this.rendu.qualite.refletVoiture;
+    this.voiture.groupe.add(this.air.maillage);
     // three.js n'applique envMapIntensity que si la texture est posée sur le matériau lui-même.
     for (const racine of [this.decor.groupe, this.voiture.groupe]) racine.traverse((o) => {
       const m = (o as Mesh).material;
       if (m instanceof MeshStandardMaterial) m.envMap = s.environment;
     });
-    s.add(creerCiel(this.rendu.gl, anisotropie), new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.decor.groupe, this.voiture.groupe, this.effets.groupe, this.pluie.maillage);
+    s.add(creerCiel(this.rendu.gl, anisotropie), new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.decor.groupe, this.voiture.groupe, this.effets.groupe, this.pluie.maillage, this.echos.groupe);
     this.redimensionner();
     addEventListener('resize', () => this.redimensionner());
-    this.replacer(this.piste.longueur - 8);
+    this.recommencer();
     this.prechauffer();
   }
 
@@ -60,35 +81,54 @@ export class Jeu {
    */
   private prechauffer() {
     const caches: Object3D[] = [];
-    this.scene.traverse((o) => { if (!o.visible) { caches.push(o); o.visible = true; } });
     this.mettreAJour(1 / 60);
+    this.scene.traverse((o) => { if (!o.visible) { caches.push(o); o.visible = true; } });
+    this.echos.prechauffer();
     this.rendu.declencherOnde();
     this.rendu.dessiner(1 / 60, 1);
     this.rendu.gl.getContext().finish();
     this.rendu.avancer(9);
     for (const o of caches) o.visible = false;
-    this.replacer(this.piste.longueur - 8);
+    this.recommencer();
   }
 
   private redimensionner() { this.rendu.redimensionner(innerWidth, innerHeight); }
 
   replacer(distance = this.vehicule.repere.distance, ecart = 0) {
     this.vehicule.placer(distance, ecart);
+    this.course.proteger();
     this.memoriser();
     this.vue.replacer(this.vehicule);
+  }
+
+  /** Nouvelle course, depuis l'élan. */
+  recommencer() {
+    this.course.commencer(this.vehicule);
+    this.cumul = this.ralenti = 0;
+    this.allure = 1;
+    COMMUN.onde.value.w = 0;
+    this.memoriser();
+    this.vue.replacer(this.vehicule);
+    this.affichage.reinitialiser();
   }
 
   private memoriser() { const v = this.vehicule; this.avant = { x: v.x, z: v.z, cap: v.cap }; }
 
   /** Avance la simulation à pas fixe, puis tout le visuel, interpolé entre deux pas. */
-  mettreAJour(dt: number) {
+  mettreAJour(reel: number) {
+    // Ralenti des frôlements : le chrono suit le temps du jeu, il ne pénalise donc pas.
+    this.ralenti -= reel;
+    this.allure = amortir(this.allure, this.ralenti > 0 ? CONFIG.echos.frolement.ralenti : 1, this.ralenti > 0 ? 40 : 9, reel);
+    if (this.allure > .995) this.allure = 1;
+    const dt = reel * this.allure;
     const { pas, pasMaxParImage } = CONFIG.simulation, v = this.vehicule;
     this.cumul = Math.min(this.cumul + dt, pas * pasMaxParImage);
     let choc = 0, mur = 0;
     while (this.cumul >= pas) {
       this.cumul -= pas;
       this.memoriser();
-      v.avancer(pas, this.automatique ? piloter(v, this.piste) : this.commandes());
+      v.avancer(pas, this.automatique || this.course.phase === 'fin' ? this.demo.piloter(v) : this.commandes());
+      this.course.avancer(pas, v);
       choc = Math.max(choc, v.choc);
       if (v.coteMur) mur = v.coteMur;
     }
@@ -98,6 +138,25 @@ export class Jeu {
     this.voiture.groupe.rotation.y = a.cap + angle(v.cap - a.cap) * t;
     this.voiture.groupe.updateMatrixWorld();
     this.voiture.mettreAJour(v, dt);
+    const reste = pas - this.cumul;
+    for (const e of this.course.evenements) {
+      this.affichage.evenement(e);
+      if (e.type === 'naissance') {
+        this.echos.naitre(e.echo);
+        this.rendu.declencherOnde();
+        COMMUN.onde.value.set(x, z, 0, 1);
+        COMMUN.ondeCouleur.value = new Color(e.echo.couleur);
+      } else if (e.type === 'choc') {
+        choc = Math.max(choc, 8 + e.perte * .6);
+        this.effets.heurt(v, e.echo);
+      } else if (e.type === 'frolement') this.ralenti = CONFIG.echos.frolement.dureeRalenti;
+    }
+    this.course.evenements.length = 0;
+    this.echos.mettreAJour(this.course.echos, this.voiture.groupe.matrixWorld, reste, dt);
+    this.effets.echos(this.course.echos, this.echos.poses, dt);
+    this.air.mettreAJour(v.aspiration, v.vitesse, this.course.aspire?.couleur ?? null, dt);
+    const o = COMMUN.onde.value;
+    if (o.w > 0) { o.z += dt * 108; o.w = Math.max(0, 1 - o.z / 200); }
     this.effets.mettreAJour(v, this.voiture, dt, choc, mur);
     if (this.cameraAuto) this.vue.mettreAJour(v, x, z, dt, choc);
     COMMUN.temps.value = (COMMUN.temps.value + dt) % 3600;
@@ -107,7 +166,8 @@ export class Jeu {
     if (v.nitroActive && !this.nitroAvant) this.rendu.declencherOnde();
     this.nitroAvant = v.nitroActive;
     this.rendu.avancer(dt);
-    this.tableau.mettreAJour(v, dt);
+    this.tableau.mettreAJour(v, reel);
+    this.affichage.mettreAJour(v, reel);
   }
 
   dessiner(dt: number) { this.rendu.dessiner(dt, borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0)); }

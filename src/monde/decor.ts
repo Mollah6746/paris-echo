@@ -120,6 +120,7 @@ function materiauRoute(demi: number, anisotropie: number) {
             c = mix(c, r, large * k * smoothstep(1.35, .9, y) * .55);
           }
         }
+        c += ondeSol(vM.xz) * (.55 + .45 * eau + rel.x * 2.) * .8;
         gl_FragColor = vec4(brumer(c, vD), 1.);
       }`,
   });
@@ -133,7 +134,7 @@ function materiauTrottoir(cote: number) {
     fragmentShader: /* glsl */ `
       varying vec2 vS; varying vec3 vM; varying float vD;
       void main() {
-        vec3 fil = ${cote > 0 ? 'cyan' : 'magenta'}, L = lumiere(vM.xz), c;
+        vec3 onde2 = ondeSol(vM.xz), fil = ${cote > 0 ? 'cyan' : 'magenta'} + onde2 * 2., L = lumiere(vM.xz) + onde2 * .35, c;
         float net = clamp(1.5 - vD * .025, 0., 1.);
         if (vS.x < 1.9) {
           float bloc = step(.985, abs(fract(vS.y / 2.4) - .5) * 2.) * net;

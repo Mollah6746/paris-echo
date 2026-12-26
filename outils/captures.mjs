@@ -16,6 +16,13 @@ const VUES = {
   'dessus': { d: 20, t: .1, cam: [-2.6, 2.7, -4.6], cible: [0, .7, .2], champ: 45 },
   'vitrines': { d: -40, t: .1, cam: [-3, 1.7, -4], cible: [16, 3.2, 9], champ: 62 },
   'seine': { d: 10, t: .1, cam: [1, 2.6, -8], cible: [-22, 2.6, 26], champ: 62 },
+  // Course automatique avancée jusqu'à l'instant voulu : tour, secondes dans le tour
+  'naissance': { tour: 2, s: .4, hud: 1 },
+  'naissance4': { tour: 5, s: .4, hud: 1, prudent: 1 },
+  'tour5': { tour: 5, s: 26, hud: 1, prudent: 1 },
+  'frolement': { evenement: 'frolement', s: .22, hud: 1 },
+  'choc': { evenement: 'choc', s: .1, hud: 1 },
+  'fin': { tour: 6, s: 3, hud: 1 },
   'virage': { d: 210, v: 40, t: 1, auto: 1, hud: 1 },
 };
 const args = process.argv.slice(2), option = (n) => args.find((a) => a.startsWith(`--${n}`));
@@ -37,7 +44,7 @@ try {
   page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) { echec ||= m.type() === 'error'; console.log(`[${m.type()}]`, m.text().slice(0, 1200)); } });
   page.on('pageerror', (e) => { echec = true; console.log('[exception]', e.message); });
   const t0 = Date.now();
-  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&qualite=${qualite}`);
+  await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&auto&qualite=${qualite}`);
   await page.waitForFunction('window.jeu', { timeout: 30000 });
   console.log(`chargement ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const [nom, vue] of vues) {
@@ -46,6 +53,22 @@ try {
       document.getElementById('tableau').style.display = v.hud ? '' : 'none';
       document.getElementById('aide').style.display = 'none';
       j.cameraAuto = true;
+      if (v.tour || v.evenement) {
+        const c = j.course;
+        j.automatique = true;
+        j.demo.prudent = !!v.prudent;
+        j.recommencer();
+        let vu = false;
+        const push = c.evenements.push;
+        c.evenements.push = (...e) => { vu ||= e.some((x) => x.type === v.evenement); return push.apply(c.evenements, e); };
+        for (let i = 0; i < 60 * 260; i++) {
+          j.mettreAJour(1 / 60);
+          if (v.evenement ? vu : v.tour === 6 ? c.phase === 'fin' : c.tour === v.tour) break;
+        }
+        c.evenements.push = push;
+        j.avancer(v.s);
+        return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
+      }
       j.automatique = !!v.auto;
       j.replacer((j.piste.longueur + v.d) % j.piste.longueur, v.e ?? 0);
       a.vitesse = v.v ?? 0;
@@ -81,12 +104,18 @@ try {
         const image = () => { j.mettreAJour(0); j.dessiner(0); };
         for (let i = 0; i < 20; i++) image();
         g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-        const a = performance.now();
-        for (let i = 0; i < 150; i++) image();
-        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-        return { ms: (performance.now() - a) / 150, appels: R.gl.info.render.calls, tri: R.gl.info.render.triangles };
+        const N = 60, serie = () => { const a = performance.now(); for (let i = 0; i < N; i++) image(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); return (performance.now() - a) / N; };
+        let ms = 0, sans = 0;
+        // Avec et sans échos, en alternance : l'écart ne dépend pas des variations de la machine
+        const n = j.course.echos.length;
+        for (let k = 0; k < 3; k++) {
+          ms += serie() / 3;
+          if (n) { const garde = j.course.echos.splice(0); sans += serie() / 3; j.course.echos.push(...garde); }
+        }
+        image();
+        return { ms, sans, n, appels: R.gl.info.render.calls, tri: R.gl.info.render.triangles };
       });
-      mesure = `${m.ms.toFixed(1)} ms = ${(1000 / m.ms).toFixed(0)} images/s à 100 % (${m.appels} appels, ${(m.tri / 1000).toFixed(0)} k triangles)`;
+      mesure = `${m.ms.toFixed(1)} ms = ${(1000 / m.ms).toFixed(0)} images/s à 100 % (${m.appels} appels, ${(m.tri / 1000).toFixed(0)} k triangles)${m.n ? ` ; sans les ${m.n} échos ${m.sans.toFixed(1)} ms` : ''}`;
     }
     console.log(nom.padEnd(9), mesure || 'ok');
   }

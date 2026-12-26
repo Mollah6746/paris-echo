@@ -1,0 +1,42 @@
+// Course complète en temps réel, version compilée : cadence de chaque tour, puis écran de fin et Rejouer.
+//   npm run build && node outils/course.mjs [auto|peloton] [qualite]    (peloton : les 4 échos restent à l'écran)
+import puppeteer from 'puppeteer-core';
+import { preview } from 'vite';
+
+const [mode = 'peloton', qualite = 'moyenne'] = process.argv.slice(2);
+const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
+const nav = await puppeteer.launch({
+  executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 400000,
+  args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling'],
+  defaultViewport: { width: 1920, height: 1080 },
+});
+const erreurs = [];
+try {
+  const page = await nav.newPage();
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) erreurs.push(m.text().slice(0, 300)); });
+  await page.goto(`${serveur.resolvedUrls.local[0]}?auto=${mode}&ips&qualite=${qualite}`);
+  await page.waitForSelector('canvas');
+  const r = await page.evaluate(() => new Promise((fin) => {
+    const tours = {}, tour = document.getElementById('tour'), ips = document.getElementById('ips'), ecran = document.getElementById('fin');
+    let a = 0;
+    const f = (b) => {
+      const t = (tours[tour.textContent] ??= { d: [], etat: '' });
+      if (a) t.d.push(b - a);
+      t.etat = ips.textContent;
+      a = b;
+      if (ecran.hidden) requestAnimationFrame(f); else fin(tours);
+    };
+    requestAnimationFrame(f);
+  }));
+  for (const [nom, { d, etat }] of Object.entries(r)) {
+    const s = d.sort((x, y) => x - y), somme = s.reduce((x, y) => x + y);
+    console.log(`tour ${nom} : ${(1000 * s.length / somme).toFixed(1)} images/s ; 99e centile ${s[Math.floor(s.length * .99)].toFixed(1)}, pire ${s.at(-1).toFixed(1)} ms ; ${s.filter((x) => x > 25).length} images longues sur ${s.length} | ${etat}`);
+  }
+  console.log(await page.$eval('#fin', (e) => e.innerText.replace(/\s+/g, ' ')));
+  await page.click('#rejouer');
+  await new Promise((x) => setTimeout(x, 800));
+  console.log('après Rejouer :', await page.evaluate(() => `tour ${document.getElementById('tour').textContent}, chrono ${document.getElementById('chrono').textContent}, écran de fin ${document.getElementById('fin').hidden ? 'fermé' : 'ouvert'}`));
+} finally { await nav.close(); await serveur.close(); }
+console.log('erreurs :', JSON.stringify(erreurs));
+process.exit(erreurs.length ? 1 : 0);

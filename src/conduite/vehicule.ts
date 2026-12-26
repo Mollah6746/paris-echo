@@ -32,6 +32,8 @@ export class Vehicule {
   nitro: number = CONFIG.conduite.nitro.depart;
   nitroActive = false;
   relance = 0;
+  /** Aspiration derrière un écho, de 0 à 1. */
+  aspiration = 0;
   frein = 0;
   accelLongitudinale = 0;
   accelLaterale = 0;
@@ -60,6 +62,7 @@ export class Vehicule {
     this.drift = this.tempsDrift = this.relance = this.tempsContre = this.dernierMur = this.delaiMur = 0;
     this.accelLongitudinale = this.accelLaterale = this.choc = this.coteMur = 0;
     this.nitroActive = false;
+    this.aspiration = 0;
   }
 
   avancer(dt: number, cmd: Commandes) {
@@ -158,11 +161,13 @@ export class Vehicule {
         : Math.max(-C.vitesseMarcheArriere, this.vitesse - 9 * dt);
       return;
     }
-    const plafond = (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
+    const A = CONFIG.echos.aspiration;
+    const plafond = (1 + A.vitesse * this.aspiration) * (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
       * (1 - C.drift.perteVitesse * travers - 0.05 * Math.abs(this.direction));
     if (cmd.gaz > 0 || this.nitroActive) {
       let a: number = C.acceleration;
       if (this.nitroActive) a += N.acceleration;
+      a += A.acceleration * this.aspiration;
       if (this.relance > 0) { a += C.drift.relanceAcceleration; this.relance -= dt; }
       if (this.vitesse < plafond) {
         const reste = 1 - Math.pow(Math.max(this.vitesse, 0) / plafond, 2.2);

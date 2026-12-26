@@ -17,16 +17,26 @@ export const COMMUN = {
   auto: { value: new Vector3() },
   /** Intensité des feux arrière et des flammes, pour leur reflet au sol. */
   poupe: { value: new Vector2(1, 0) },
+  /** Onde de couleur à la naissance d'un écho : centre x, z, rayon, force. */
+  onde: { value: new Vector4() },
+  ondeCouleur: { value: new Color() },
   autoCap: { value: new Vector2(0, 1) },
   lampes: { value: Array.from({ length: CONFIG.ambiance.lampesReflechies }, () => new Vector4()) },
 } satisfies Record<string, IUniform>;
 
 export const GLSL_COMMUN = /* glsl */ `
   uniform sampler2D carteLumiere; uniform vec4 carteZone;
-  uniform vec3 brume, ambre, cyan, magenta; uniform float densite, temps;
+  uniform vec3 brume, ambre, cyan, magenta; uniform float densite, temps; uniform vec4 onde; uniform vec3 ondeCouleur;
   /** Lumière reçue au sol, précalculée au chargement. */
   vec3 lumiere(vec2 xz) { return texture2D(carteLumiere, (xz - carteZone.xy) / carteZone.zw).rgb; }
   vec3 brumer(vec3 c, float d) { return mix(brume, c, exp(-d * d * densite * densite * .7)); }
+  /** Front lumineux qui court sur le sol, suivi d'une traîne d'anneaux. */
+  vec3 ondeSol(vec2 xz) {
+    if (onde.w <= 0.) return vec3(0.);
+    float d = distance(xz, onde.xy) - onde.z;
+    float front = exp(-d * d * .30), traine = d < 0. ? exp(d * .045) : 0.;
+    return ondeCouleur * onde.w * (front * 1.9 + traine * (.16 + .55 * pow(.5 + .5 * cos(d * 1.25), 14.)));
+  }
   float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 `;
 

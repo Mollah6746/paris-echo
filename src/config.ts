@@ -89,6 +89,36 @@ export const CONFIG = {
     demiLongueur: 2.2,
   },
 
+  course: {
+    tours: 5,
+    /** Départ lancé : on démarre avant la ligne, le chrono part en la franchissant. Tous les tours sont donc comparables. */
+    elan: 150,
+    cle: 'paris-echo',
+  },
+
+  echos: {
+    /** Un écho par tour bouclé, dans cet ordre. */
+    couleurs: [0x19e3ff, 0xff2a9d, 0xffa02e, 0x3dff7a],
+    noms: ['cyan', 'magenta', 'ambre', 'vert'],
+    /** À sa naissance, l'écho jaillit devant la voiture : avances possibles, en secondes (la première place libre est prise). */
+    avances: [0.7, 1.1, 1.5, 1.9],
+    dureeJaillissement: 1.1,
+    placeLibre: 16,
+    /** Durée pendant laquelle il glisse de la voiture vers sa trajectoire exacte. */
+    raccord: 0.9,
+    /** Aucun contact possible juste après la ligne, après un choc ou après un replacement. */
+    graceLigne: 2,
+    graceChoc: 1.4,
+    vitesseMinContact: 5,
+    alerte: { distance: 45, proche: 11 },
+
+    choc: { perteMin: 5, partRelative: 0.32, perteMax: 20, deviation: 0.05 },
+    /** Croiser un écho à moins de `ecartMax` mètres, ou rester flanc contre flanc pendant `tenue` secondes. */
+    frolement: { ecartMax: 1.35, tenue: 0.3, gain: 0.15, gainSerie: 0.04, serieMax: 5, dureeSerie: 7, delai: 1.5, ralenti: 0.34, dureeRalenti: 0.34 },
+    /** Pleine force au contact, `forceLoin` en limite de portée. */
+    aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11 },
+  },
+
   /** Animation de la carrosserie (purement visuelle). */
   carrosserie: {
     roulis: 0.0024,

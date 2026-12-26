@@ -1,0 +1,235 @@
+import { CONFIG } from '../config';
+import { angle, avancerVers, borner, melanger } from '../coeur/maths';
+import type { Vehicule } from '../conduite/vehicule';
+import type { Piste } from '../monde/piste';
+import { Echo } from './echo';
+import type { Records } from './records';
+import { Trace } from './trace';
+
+export type Evenement =
+  | { type: 'depart' }
+  | { type: 'tour'; numero: number; temps: number; ecart: number | null; record: boolean }
+  | { type: 'naissance'; echo: Echo }
+  | { type: 'choc'; echo: Echo; perte: number }
+  | { type: 'frolement'; echo: Echo; serie: number }
+  | { type: 'fin' };
+
+const PAS_REPERES = 10;
+const DEMI = CONFIG.conduite.demiLongueur - CONFIG.conduite.demiLargeur;
+
+/** Distance entre un point et le segment central d'une voiture. */
+function pointVoiture(px: number, pz: number, x: number, z: number, sin: number, cos: number) {
+  const t = borner((px - x) * sin + (pz - z) * cos, -DEMI, DEMI);
+  return Math.hypot(px - x - sin * t, pz - z - cos * t);
+}
+
+/** Jeu entre deux carrosseries, vues comme deux capsules (négatif = contact). */
+export function jeuEntre(ax: number, az: number, capA: number, bx: number, bz: number, capB: number) {
+  const sa = Math.sin(capA), ca = Math.cos(capA), sb = Math.sin(capB), cb = Math.cos(capB);
+  let d = Infinity;
+  for (const s of [DEMI, -DEMI]) {
+    d = Math.min(d, pointVoiture(ax + sa * s, az + ca * s, bx, bz, sb, cb), pointVoiture(bx + sb * s, bz + cb * s, ax, az, sa, ca));
+  }
+  return d - 2 * CONFIG.conduite.demiLargeur;
+}
+
+/** Règles de la course : tours, chrono, échos, contacts et récompenses. Aucun affichage ici. */
+export class Course {
+  phase: 'elan' | 'course' | 'fin' = 'elan';
+  tour = 1;
+  /** Chrono du tour en cours. */
+  temps = 0;
+  readonly tours: number[] = [];
+  readonly echos: Echo[] = [];
+  frolements = 0;
+  chocs = 0;
+  serie = 0;
+  meilleureSerie = 0;
+  contresens = false;
+  /** Écho dont on prend l'aspiration. */
+  aspire: Echo | null = null;
+  /** Lus puis vidés par l'affichage, à chaque image. */
+  readonly evenements: Evenement[] = [];
+  /** Distance signée parcourue depuis la ligne ; reculer la fait diminuer. */
+  private progression = 0;
+  private distanceAvant = 0;
+  private trace = new Trace(CONFIG.simulation.pas);
+  private reperes: number[] = [0];
+  private finSerie = 0;
+  private horloge = 0;
+
+  constructor(private readonly piste: Piste, private readonly records: Records) {}
+
+  get total() { return this.tours.reduce((a, b) => a + b, 0); }
+
+  /** Place la voiture sur l'élan et remet tout à zéro. */
+  commencer(v: Vehicule) {
+    v.placer(this.piste.longueur - CONFIG.course.elan, 0);
+    v.nitro = CONFIG.conduite.nitro.depart;
+    this.phase = 'elan';
+    this.tour = 1;
+    this.temps = this.frolements = this.chocs = this.serie = this.meilleureSerie = this.finSerie = this.horloge = 0;
+    this.tours.length = this.echos.length = this.evenements.length = 0;
+    this.aspire = null;
+    this.contresens = false;
+    this.trace = new Trace(CONFIG.simulation.pas);
+    this.reperes = [0];
+    this.distanceAvant = v.repere.distance;
+    this.progression = v.repere.distance - this.piste.longueur;
+  }
+
+  /** Après un replacement : rien ne peut toucher la voiture pendant un instant. */
+  proteger(duree: number = CONFIG.echos.graceLigne) {
+    for (const e of this.echos) { e.solide = false; e.traversableJusqua = Math.max(e.traversableJusqua, e.age + duree); }
+  }
+
+  /** À appeler après chaque pas de la voiture. */
+  avancer(dt: number, v: Vehicule) {
+    const L = this.piste.longueur;
+    this.horloge += dt;
+    let d = v.repere.distance - this.distanceAvant;
+    if (d > L / 2) d -= L; else if (d < -L / 2) d += L;
+    this.distanceAvant = v.repere.distance;
+    this.progression += d;
+    this.contresens = v.vitesse * Math.cos(v.trajectoire - v.repere.cap) < -2;
+    for (const e of this.echos) e.avancer(dt);
+
+    if (this.phase === 'elan') {
+      if (this.progression >= 0) {
+        this.phase = 'course';
+        this.temps = d > 0 ? dt * Math.min(1, this.progression / d) : 0;
+        this.trace.ajouter(v);
+        this.evenements.push({ type: 'depart' });
+      }
+      return;
+    }
+    if (this.phase === 'course') {
+      this.temps += dt;
+      this.trace.ajouter(v);
+      const fait = this.progression - (this.tour - 1) * L;
+      while (this.reperes.length * PAS_REPERES <= Math.min(fait, L - 1)) this.reperes.push(this.temps);
+      if (fait >= L) this.boucler(v, d > 0 ? dt * Math.min(1, (fait - L) / d) : 0);
+    }
+    this.rencontrer(dt, v);
+  }
+
+  private boucler(v: Vehicule, reste: number) {
+    const temps = this.temps - reste, reference = this.records.tour;
+    const record = !reference || temps < reference.temps;
+    this.tours.push(temps);
+    this.evenements.push({ type: 'tour', numero: this.tour, temps, ecart: reference ? temps - reference.temps : null, record });
+    if (record) this.records.proposerTour({ temps, reperes: this.reperes });
+    if (this.tour >= CONFIG.course.tours) {
+      this.phase = 'fin';
+      this.records.proposerCourse(this.total);
+      this.evenements.push({ type: 'fin' });
+      return;
+    }
+    const e = new Echo(this.tour, this.trace, temps, this.choisirAvance(v));
+    this.proteger();
+    this.echos.push(e);
+    this.evenements.push({ type: 'naissance', echo: e });
+    this.trace = new Trace(CONFIG.simulation.pas);
+    this.trace.ajouter(v);
+    this.reperes = [0];
+    this.temps = reste;
+    this.tour++;
+  }
+
+  /** Première place devant la voiture qui ne tombe pas sur un autre écho. */
+  private choisirAvance(v: Vehicule) {
+    const E = CONFIG.echos;
+    return E.avances.find((a) => this.echos.every((e) => Math.abs(this.ecartPiste(e, v) - a * v.vitesse) > E.placeLibre)) ?? E.avances[E.avances.length - 1];
+  }
+
+  /** Distance le long de la piste jusqu'à l'écho, positive devant. */
+  private ecartPiste(e: Echo, v: Vehicule) {
+    const L = this.piste.longueur, d = (((e.pose.distance - v.repere.distance) % L) + L) % L;
+    return d > L / 2 ? d - L : d;
+  }
+
+  /** Avance (négative) ou retard du tour en cours sur le meilleur tour connu, au même endroit de la piste. */
+  get ecart(): number | null {
+    const r = this.records.tour?.reperes;
+    if (!r || this.phase !== 'course') return null;
+    const f = (this.progression - (this.tour - 1) * this.piste.longueur) / PAS_REPERES, i = Math.floor(f);
+    if (i < 1 || i + 1 >= r.length) return null;
+    return this.temps - (r[i] + (r[i + 1] - r[i]) * (f - i));
+  }
+
+  private rencontrer(dt: number, v: Vehicule) {
+    const E = CONFIG.echos, A = E.aspiration, sin = Math.sin(v.trajectoire), cos = Math.cos(v.trajectoire);
+    // Arrêté, à contresens ou course finie : tout se traverse.
+    const contact = this.phase === 'course' && v.vitesse > E.vitesseMinContact && !this.contresens;
+    let aspire: Echo | null = null;
+    for (const e of this.echos) {
+      const p = e.pose, dx = p.x - v.x, dz = p.z - v.z, avant = e.devant;
+      e.devant = dx * sin + dz * cos;
+      e.gauche = dx * cos - dz * sin;
+      e.distance = this.ecartPiste(e, v);
+      const relative = p.vitesse * Math.cos(p.trajectoire - v.trajectoire) - v.vitesse;
+      e.approche = -Math.sign(e.devant) * relative;
+      const loin = Math.abs(e.devant) > 45 || Math.abs(e.gauche) > 20;
+      e.jeu = loin ? 99 : jeuEntre(v.x, v.z, v.cap, p.x, p.z, p.trajectoire + p.glisse);
+      if (!contact || e.age < e.traversableJusqua) { e.solide = false; continue; }
+      // Il ne redevient solide qu'une fois dégagé : jamais de choc surgi de nulle part.
+      if (!e.solide) { if (e.jeu < .5) continue; e.solide = true; }
+
+      if (e.jeu < 0) { this.heurter(e, v, relative); continue; }
+      const F = E.frolement;
+      const flanc = Math.abs(e.devant) < 3.2 && e.jeu < F.ecartMax, croise = avant * e.devant <= 0 && avant !== e.devant;
+      e.tempsFlanc = flanc ? e.tempsFlanc + dt : 0;
+      if (Math.abs(e.devant) > 5 || e.jeu > F.ecartMax + .6) e.pretFrolement = true;
+      if (flanc && e.pretFrolement && (croise || e.tempsFlanc > F.tenue) && this.horloge - e.dernierFrolement > F.delai) this.froler(e, v);
+
+      // Aspiration : couloir d'air derrière l'écho
+      if (v.vitesse > A.vitesseMin && p.vitesse > A.vitesseMin && e.distance > A.min && e.distance < A.max
+        && (!aspire || e.distance < aspire.distance)) {
+        // Mesurée le long de la piste : on garde le sillage en virage
+        if (Math.abs(p.ecart - v.repere.ecart) < A.largeur + A.ouverture * e.distance) aspire = e;
+      }
+    }
+    this.aspire = aspire;
+    const vise = aspire ? melanger(1, A.forceLoin, aspire.distance / A.max) : 0;
+    v.aspiration = avancerVers(v.aspiration, vise, vise > v.aspiration ? dt / A.montee : dt / A.descente);
+    if (this.serie && this.horloge > this.finSerie) this.serie = 0;
+  }
+
+  /** Perte de vitesse franche, mais l'écho devient aussitôt traversable : on n'est jamais bloqué. */
+  private heurter(e: Echo, v: Vehicule, relative: number) {
+    const C = CONFIG.echos.choc;
+    const perte = Math.min(borner(C.perteMin + Math.abs(relative) * C.partRelative, C.perteMin, C.perteMax), v.vitesse * .5);
+    v.vitesse -= perte;
+    v.trajectoire = angle(v.trajectoire - Math.sign(e.gauche || 1) * C.deviation);
+    v.relance = v.aspiration = 0;
+    e.solide = false;
+    e.traversableJusqua = e.age + CONFIG.echos.graceChoc;
+    this.chocs++;
+    this.serie = 0;
+    this.evenements.push({ type: 'choc', echo: e, perte });
+  }
+
+  private froler(e: Echo, v: Vehicule) {
+    const F = CONFIG.echos.frolement;
+    e.dernierFrolement = this.horloge;
+    e.pretFrolement = false;
+    this.frolements++;
+    this.serie++;
+    this.meilleureSerie = Math.max(this.meilleureSerie, this.serie);
+    this.finSerie = this.horloge + F.dureeSerie;
+    v.nitro = Math.min(1, v.nitro + F.gain + F.gainSerie * Math.min(this.serie - 1, F.serieMax));
+    this.evenements.push({ type: 'frolement', echo: e, serie: this.serie });
+  }
+
+  /** Écho qui remonte derrière la voiture, s'il faut prévenir. */
+  get menace(): Echo | null {
+    const A = CONFIG.echos.alerte;
+    let m: Echo | null = null;
+    for (const e of this.echos) {
+      if (!e.solide || e.distance > -2 || e.distance < -A.distance) continue;
+      if (e.approche < .5 && e.distance < -A.proche) continue;
+      if (!m || e.distance > m.distance) m = e;
+    }
+    return m;
+  }
+}

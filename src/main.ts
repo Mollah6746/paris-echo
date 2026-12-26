@@ -7,13 +7,13 @@ const el = (id: string) => document.getElementById(id)!;
 function demarrer() {
   const options = new URLSearchParams(location.search);
   const demandee = options.get('qualite') ?? '';
-  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne');
+  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne', options.has('auto'));
   const clavier = new Clavier();
   const compteur = options.has('ips') ? el('ips') : null;
   if (compteur) compteur.hidden = false;
   let images = 0, depuis = performance.now();
   jeu.commandes = () => clavier.lire();
-  jeu.automatique = options.has('auto');
+  jeu.demo.prudent = options.get('auto') === 'peloton';
 
   let enPause = false, precedent = performance.now(), conduite = 0;
   const pause = (oui: boolean) => {
@@ -21,13 +21,17 @@ function demarrer() {
     el('pause').hidden = !oui;
     if (oui) el('reprendre').focus();
   };
-  clavier.onPause = () => pause(!enPause);
-  clavier.onReplacer = () => { if (!enPause) jeu.replacer(); };
+  const recommencer = () => { pause(false); jeu.recommencer(); };
+  el('recommencer').addEventListener('click', recommencer);
+  el('rejouer').addEventListener('click', recommencer);
+  clavier.onPause = () => { if (el('fin').hidden) pause(!enPause); };
+  clavier.onReplacer = () => { if (!enPause && jeu.course.phase !== 'fin') jeu.replacer(); };
   el('reprendre').addEventListener('click', () => pause(false));
   document.addEventListener('visibilitychange', () => { if (document.hidden && !jeu.automatique) pause(true); });
 
   const image = (t: number) => {
-    const dt = Math.min((t - precedent) / 1000, 0.1);
+    // Après un chargement lent, la première image peut être datée d'avant `precedent`.
+    const dt = Math.max(0, Math.min((t - precedent) / 1000, 0.1));
     precedent = t;
     if (!enPause) {
       jeu.rendu.surveiller(dt);

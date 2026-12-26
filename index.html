@@ -11,6 +11,17 @@
 <body>
   <main id="jeu">
     <div id="tableau">
+      <div id="course">
+        <p class="tour">Tour <strong id="tour">1/5</strong></p>
+        <p class="chrono"><strong id="chrono">0,00</strong> <span id="ecart"></span></p>
+        <p class="meilleur">Meilleur tour <strong id="meilleur">–</strong></p>
+      </div>
+      <canvas id="carte" width="400" height="400" aria-label="Mini-carte"></canvas>
+      <div id="message"><strong id="message-titre"></strong><span id="message-texte"></span></div>
+      <div id="recompense"><strong>+NITRO</strong><span id="serie"></span></div>
+      <p id="contresens">Contresens</p>
+      <div id="aspiration"><span>Aspiration</span><div class="jauge"><i id="aspiration-niveau"></i></div></div>
+      <div id="alerte"><svg viewBox="0 0 60 26" aria-hidden="true"><path d="M4 22 30 5l26 17" /></svg><span>Écho derrière</span><strong id="alerte-texte"></strong></div>
       <div id="drift"><span>Drift</span><strong id="drift-valeur"></strong></div>
       <div id="compteur">
         <p><strong id="vitesse">0</strong><span>km/h</span></p>
@@ -20,7 +31,21 @@
       <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>Échap</kbd> pause</p>
     </div>
     <p id="ips" hidden></p>
-    <div id="pause" hidden><div><h1>Pause</h1><button id="reprendre" type="button">Reprendre</button></div></div>
+    <div id="pause" hidden><div><h1>Pause</h1><button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button></div></div>
+    <section id="fin" hidden aria-label="Résultats">
+      <div>
+        <p class="titre">Course terminée</p>
+        <h1 id="fin-total"></h1>
+        <p id="fin-ecart"></p>
+        <ol id="fin-tours"></ol>
+        <dl>
+          <div><dt>Frôlements</dt><dd id="fin-frolements"></dd></div>
+          <div><dt>Meilleure série</dt><dd id="fin-serie"></dd></div>
+          <div><dt>Collisions</dt><dd id="fin-chocs"></dd></div>
+        </dl>
+        <button id="rejouer" type="button">Rejouer</button>
+      </div>
+    </section>
     <p id="erreur" hidden></p>
   </main>
   <script type="module" src="/src/main.ts"></script>
