@@ -13,6 +13,7 @@ import { Tableau } from './interface/tableau';
 import { creerCiel, creerReflets } from './monde/ciel';
 import { COMMUN } from './monde/commun';
 import { Decor } from './monde/decor';
+import { DETAIL } from './monde/semis';
 import { PISTE_ESSAI, Piste } from './monde/piste';
 import { CameraPoursuite } from './rendu/camera';
 import { Rendu } from './rendu/rendu';
@@ -48,7 +49,7 @@ export class Jeu {
   private avant = { x: 0, z: 0, cap: 0 };
 
   /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
-  constructor(conteneur: HTMLElement, qualite: Qualite, demonstration = false) {
+  constructor(conteneur: HTMLElement, public qualite: Qualite, demonstration = false) {
     this.automatique = demonstration;
     this.records = new Records(this.piste.definition.nom, !demonstration);
     this.course = new Course(this.piste, this.records);
@@ -60,8 +61,8 @@ export class Jeu {
     s.environment = creerReflets(this.rendu.gl);
     const anisotropie = Math.min(8, this.rendu.gl.capabilities.getMaxAnisotropy());
     this.decor = new Decor(this.piste, anisotropie);
-    this.pluie = new Pluie(this.rendu.qualite.pluie);
-    this.voiture.refletVisible = this.echos.refletVisible = this.rendu.qualite.refletVoiture;
+    this.pluie = new Pluie(CONFIG.qualites.haute.pluie);
+    this.appliquerQualite();
     this.voiture.groupe.add(this.air.maillage);
     // three.js n'applique envMapIntensity que si la texture est posée sur le matériau lui-même.
     for (const racine of [this.decor.groupe, this.voiture.groupe]) racine.traverse((o) => {
@@ -90,6 +91,16 @@ export class Jeu {
     this.rendu.avancer(9);
     for (const o of caches) o.visible = false;
     this.recommencer();
+  }
+
+  changerQualite(q: Qualite) { this.qualite = q; this.rendu.changerQualite(q); this.appliquerQualite(); }
+
+  private appliquerQualite() {
+    const q = this.rendu.qualite;
+    this.pluie.nombre = q.pluie;
+    this.voiture.refletVisible = this.echos.refletVisible = q.refletVoiture;
+    DETAIL.portee = q.portee;
+    DETAIL.loin = q.detail;
   }
 
   private redimensionner() { this.rendu.redimensionner(innerWidth, innerHeight); }
@@ -160,7 +171,8 @@ export class Jeu {
     this.effets.mettreAJour(v, this.voiture, dt, choc, mur);
     if (this.cameraAuto) this.vue.mettreAJour(v, x, z, dt, choc);
     COMMUN.temps.value = (COMMUN.temps.value + dt) % 3600;
-    this.decor.mettreAJour(this.voiture.groupe.position);
+    this.vue.camera.updateMatrixWorld();
+    this.decor.mettreAJour(this.voiture.groupe.position, this.vue.camera);
     this.voiture.eclairer(this.vue.camera.position);
     this.pluie.mettreAJour(this.vue.camera, v, dt);
     if (v.nitroActive && !this.nitroAvant) this.rendu.declencherOnde();

@@ -137,7 +137,7 @@ export function creerMateriaux(peinture: number, neon: number) {
     gomme: new MeshStandardMaterial({ color: 0x08090b, roughness: 0.72 }),
     jante: new MeshStandardMaterial({ color: 0x5a6274, metalness: 0.95, roughness: 0.26, envMapIntensity: 1.6 }),
     chaleur: lumineux(0xff5a1a, .10),
-    disque: new MeshStandardMaterial({ color: 0x33363d, metalness: 0.9, roughness: 0.4 }),
+    flouRoue: new MeshBasicMaterial({ color: 0x1a2030, transparent: true, opacity: 0, depthWrite: false }),
     phare: lumineux(0xdcecff, 5),
     feu: lumineux(0xff1430, 3.4),
     neon: lumineux(neon, 3),

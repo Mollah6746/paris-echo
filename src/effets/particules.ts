@@ -72,17 +72,20 @@ export class Fumee {
 
   mettreAJour(dt: number) {
     const f = Math.exp(-2.1 * dt);
+    let vivants = 0;
     for (let i = 0; i < this.n; i++) {
       this.vie[i] += dt;
       const t = this.vie[i] / this.duree[i];
       if (t >= 1) { this.etat[i * 3] = 0; this.pos[i * 4 + 3] = 0; continue; }
+      vivants++;
       for (let k = 0; k < 3; k++) { this.pos[i * 4 + k] += this.vit[i * 3 + k] * dt; this.vit[i * 3 + k] *= f; }
       this.pos[i * 4 + 3] += (3.6 - 2 * t) * dt;
       this.etat[i * 3] = this.forces[i] * Math.min(1, t * 9) * (1 - t) ** 1.5;
       this.etat[i * 3 + 1] = t;
       this.etat[i * 3 + 2] += dt * (i % 2 ? .5 : -.5);
     }
-    this.geo.attributes.place.needsUpdate = this.geo.attributes.etat.needsUpdate = this.geo.attributes.teinte.needsUpdate = true;
+    this.maillage.visible = vivants > 0;
+    if (vivants) this.geo.attributes.place.needsUpdate = this.geo.attributes.etat.needsUpdate = this.geo.attributes.teinte.needsUpdate = true;
   }
 }
 
@@ -130,14 +133,17 @@ export class Traits {
   }
 
   mettreAJour(dt: number) {
+    let vivants = 0;
     for (let i = 0; i < this.n; i++) {
       if (this.vie[i] <= 0) continue;
+      vivants++;
       this.vie[i] = Math.max(0, this.vie[i] - dt * this.declin);
       this.vit[i * 3 + 1] -= this.gravite * dt;
       for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.vit[i * 3 + k] * dt;
       if (this.pos[i * 3 + 1] < .03) { this.pos[i * 3 + 1] = .03; this.vit[i * 3 + 1] *= -.45; }
     }
-    for (const a of ['place', 'vitesse', 'vie']) this.geo.attributes[a].needsUpdate = true;
+    this.maillage.visible = vivants > 0;
+    if (vivants) for (const a of ['place', 'vitesse', 'vie']) this.geo.attributes[a].needsUpdate = true;
   }
 }
 
@@ -190,6 +196,8 @@ export class Traces {
       this.pos.set([d.gx, .015, d.gz, d.dx, .015, d.dz, g.x, .015, g.z, e.x, .015, e.z], i * 12);
       const t = this.temps;
       this.date.set([t, -1, t, 1, t, -1, t, 1], i * 8);
+      (this.geo.attributes.position as BufferAttribute).addUpdateRange(i * 12, 12);
+      (this.geo.attributes.date as BufferAttribute).addUpdateRange(i * 8, 8);
       this.geo.attributes.position.needsUpdate = this.geo.attributes.date.needsUpdate = true;
     }
     this.derniers[roue] = { x: p.x, z: p.z, gx: g.x, gz: g.z, dx: e.x, dz: e.z };

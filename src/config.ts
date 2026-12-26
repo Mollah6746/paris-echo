@@ -98,8 +98,8 @@ export const CONFIG = {
 
   echos: {
     /** Un écho par tour bouclé, dans cet ordre. */
-    couleurs: [0x19e3ff, 0xff2a9d, 0xffa02e, 0x3dff7a],
-    noms: ['cyan', 'magenta', 'ambre', 'vert'],
+    couleurs: [0xff1a1a, 0xff2a9d, 0xffa02e, 0x3dff7a],
+    noms: ['rouge', 'magenta', 'ambre', 'vert'],
     /** À sa naissance, l'écho jaillit devant la voiture : avances possibles, en secondes (la première place libre est prise). */
     avances: [0.7, 1.1, 1.5, 1.9],
     dureeJaillissement: 1.1,
@@ -174,9 +174,9 @@ export const CONFIG = {
 
   /** echelleMin : plancher de définition ; en dessous, on perd des images plutôt que de la netteté. */
   qualites: {
-    basse: { densitePixelsMax: 1, anticrenelage: 0, echelleMin: 0.65, flou: false, refletVoiture: false, pluie: 350 },
-    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900 },
-    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600 },
+    basse: { densitePixelsMax: 0.85, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55 },
+    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1 },
+    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6 },
   },
 
   rendu: {
@@ -189,6 +189,12 @@ export const CONFIG = {
     /** Durée GPU (ms) au-delà de laquelle la définition baisse, et en deçà de laquelle elle remonte. */
     gpuMax: 14.8,
     gpuConfort: 11.5,
+    /** Qualité automatique : sous cette cadence pendant `delaiBaisse` secondes, on passe en qualité basse. */
+    ipsMin: 45,
+    delaiBaisse: 2,
+    /** Retour en qualité moyenne si la carte graphique est restée très à l'aise pendant ce temps (s). */
+    gpuLibre: 5.2,
+    delaiHausse: 20,
     /** Repli sans mesure GPU : durée moyenne d'image (s). */
     imageMax: 1 / 54,
   },

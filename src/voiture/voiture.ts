@@ -1,6 +1,6 @@
 import {
   BoxGeometry, BufferGeometry, CircleGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh,
-  MeshBasicMaterial, PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material,
+  PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
@@ -43,7 +43,7 @@ function creerRoue(rayon: number, largeur: number, m: Materiaux, cote: number) {
   const r = rayon, l = largeur / 2;
   const profil = [[r * .70, -l * .9], [r * .80, -l], [r * .95, -l * .96], [r, -l * .72], [r, l * .72], [r * .95, l * .96], [r * .80, l], [r * .70, l * .9]];
   const pneu = new LatheGeometry(profil.map(([a, b]) => new Vector2(a, b)), 48).rotateZ(-Math.PI / 2);
-  roue.add(new Mesh(pneu, m.gomme));
+  roue.add(new Mesh(fusion([pneu, new CylinderGeometry(r * .72, r * .72, largeur * .7, 40, 1, true).rotateZ(Math.PI / 2)]), m.gomme));
 
   // Jante à cinq branches doubles
   const pieces: BufferGeometry[] = [new TorusGeometry(r * .735, .013, 8, 48).rotateY(Math.PI / 2).translate(l * .88 * cote, 0, 0)];
@@ -55,16 +55,14 @@ function creerRoue(rayon: number, largeur: number, m: Materiaux, cote: number) {
       .rotateZ((i / 5) * Math.PI * 2).rotateY(Math.PI / 2).translate(l * .62 * cote, 0, 0));
   }
   pieces.push(new CylinderGeometry(r * .17, r * .2, .05, 20).rotateZ(-Math.PI / 2 * cote).translate(l * .72 * cote, 0, 0));
-  const jante = new Mesh(fusion(pieces), m.jante);
-  roue.add(jante);
-  roue.add(new Mesh(new CylinderGeometry(r * .72, r * .72, largeur * .7, 40, 1, true).rotateZ(Math.PI / 2), m.carbone));
+  pieces.push(new CylinderGeometry(r * .56, r * .56, .025, 36).rotateZ(Math.PI / 2).translate(l * .25 * cote, 0, 0));
+  roue.add(new Mesh(fusion(pieces), m.jante));
 
   // À haute vitesse, un disque translucide remplace la lecture des branches.
   const flou = new Mesh(new CircleGeometry(r * .72, 40).rotateY((Math.PI / 2) * cote).translate(l * .93 * cote, 0, 0),
-    new MeshBasicMaterial({ color: 0x1a2030, transparent: true, opacity: 0, depthWrite: false }));
+    m.flouRoue);
   roue.add(flou);
-  const disque = new Mesh(new CylinderGeometry(r * .56, r * .56, .025, 36).rotateZ(Math.PI / 2).translate(l * .25 * cote, 0, 0), m.disque);
-  return { roue, flou, disque };
+  return { roue, flou };
 }
 
 export class Voiture {
@@ -89,10 +87,11 @@ export class Voiture {
     const m = this.materiaux = creerMateriaux(peinture, neon);
     const c = this.suspendu;
     this.groupe.add(c);
-    const poser = (g: BufferGeometry, mat: Material, parent: Group = c) => {
-      const x = new Mesh(g, mat);
-      parent.add(x);
-      return x;
+    /** Les pièces d'une même matière sont fusionnées : un seul envoi à la carte graphique pour chacune. */
+    const pieces = new Map<Material, BufferGeometry[]>();
+    const poser = (g: BufferGeometry, mat: Material) => {
+      const liste = pieces.get(mat);
+      if (liste) liste.push(g); else pieces.set(mat, [g]);
     };
 
     // Caisse
@@ -163,21 +162,19 @@ export class Voiture {
     poser(fusion(sorties), m.jante);
 
     // Phares : deux cônes pour la brume ; la tache au sol est dessinée par la route
-    for (const s of [1, -1]) {
-      const cone = new Mesh(new CylinderGeometry(1.7, .06, 11, 28, 1, true).translate(0, 5.5, 0).rotateX(Math.PI / 2 + .035), m.faisceau);
-      cone.position.set(.66 * s, .50, 1.98);
-      cone.rotation.y = .035 * s;
-      cone.renderOrder = 5;
-      c.add(cone);
-    }
+    const cones = new Mesh(mergeGeometries([1, -1].map((s) => new CylinderGeometry(1.7, .06, 11, 28, 1, true).translate(0, 5.5, 0).rotateX(Math.PI / 2 + .035).rotateY(.035 * s).translate(.66 * s, .50, 1.98)))!, m.faisceau);
+    cones.renderOrder = 5;
+    c.add(cones);
+
+    for (const [mat, liste] of pieces) c.add(new Mesh(fusion(liste), mat));
 
     // Roues
     for (const avant of [true, false]) for (const s of [1, -1]) {
       const rayon = avant ? ROUES.rayonAvant : ROUES.rayonArriere;
-      const { roue, flou, disque } = creerRoue(rayon, avant ? .27 : .40, m, s);
+      const { roue, flou } = creerRoue(rayon, avant ? .27 : .40, m, s);
       const pivot = new Group();
       pivot.position.set((avant ? ROUES.xAvant : ROUES.xArriere) * s, rayon, avant ? ROUES.zAvant : ROUES.zArriere);
-      pivot.add(roue, disque);
+      pivot.add(roue);
       this.groupe.add(pivot);
       this.roues.push({ pivot, roue, flou, avant, rayon });
     }
@@ -192,7 +189,6 @@ export class Voiture {
     // Reflet au sol : géométries partagées, matériaux simplifiés
     const copies = new Map<Material, Material>([
       [m.caisse, materiauReflet(peinture, 0)], [m.toit, materiauReflet(peinture, 0)], [m.vitre, materiauReflet(0x10141f, 0)],
-      
     ]);
     for (const o of c.children) {
       const copie = o instanceof Mesh && copies.get(o.material as Material);
@@ -260,8 +256,9 @@ export class Voiture {
       if (r.avant) r.pivot.rotation.y = this.braquage;
       const patinage = !r.avant && (v.drift || v.nitroActive) ? K.patinageArriere : 1;
       r.roue.rotation.x += (v.vitesse / r.rayon) * patinage * dt;
-      (r.flou.material as MeshBasicMaterial).opacity = flou;
+      r.flou.visible = flou > 0;
     }
+    this.materiaux.flouRoue.opacity = flou;
 
     // Feux de freinage, néons et flammes
     const m = this.materiaux;

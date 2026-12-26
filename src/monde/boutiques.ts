@@ -4,7 +4,8 @@ import { CONFIG } from '../config';
 import { COMMERCES, DRAPEAUX, atlasDrapeaux, atlasEnseignes } from '../rendu/textures';
 import { materiau, materiauObjet, type Source } from './commun';
 import type { Points } from './decor';
-import { colorer, instancier } from './geometrie';
+import { colorer } from './geometrie';
+import { Semis } from './semis';
 
 export const LARGEUR_BOUTIQUE = 4.7;
 export interface Boutique { p: Vector3; angle: number; type: number; ouverte: boolean; graine: number }
@@ -115,10 +116,11 @@ function materiauDevanture(anisotropie: number) {
 }
 
 export function creerBoutiques(liste: Boutique[], anisotropie: number, points: Points, sources: Source[]) {
-  const g = new Group(), mat = new Matrix4(), q = new Quaternion();
+  const g = new Group(), semis: Semis[] = [], mat = new Matrix4(), q = new Quaternion();
   const geo = new PlaneGeometry(LARGEUR_BOUTIQUE, 4.1).translate(0, 2.05, 0);
   const pose = (b: Boutique) => new Matrix4().compose(b.p, q.setFromAxisAngle(Y, b.angle), UN);
-  g.add(instancier(geo, materiauDevanture(anisotropie), liste.map(pose), {
+  semis.push(new Semis(geo, materiauDevanture(anisotropie), liste.map(pose), {
+    rayon: 4,
     attribut: { nom: 'boutique', taille: 4, valeurs: liste.flatMap((b) => [b.type, b.ouverte ? 1 : 0, b.graine, COMMERCES[b.type].genre]) },
   }));
 
@@ -136,7 +138,7 @@ export function creerBoutiques(liste: Boutique[], anisotropie: number, points: P
   const avecStore = ouvertes.filter((b) => b.graine < .62 && COMMERCES[b.type].genre !== 2);
   
   const teintes = [0xb84a78, 0x3f8fb0, 0xc08a50, 0x5a66a8].map((c) => new Color(c));
-  g.add(instancier(mergeGeometries(bandes)!, materiauObjet(), avecStore.map(pose), { portee: 170, couleurs: avecStore.map((b) => teintes[b.type % 4]) }));
+  semis.push(new Semis(mergeGeometries(bandes)!, materiauObjet(), avecStore.map(pose), { portee: 170, rayon: 4, couleurs: avecStore.map((b) => teintes[b.type % 4]) }));
 
   // Enseignes en drapeau
   const ordre = { 'Café Lumen': 0, 'Boulangerie Minuit': 1, 'CINÉMA MIRADOR': 2, 'Bar Azur': 3, 'Librairie Encre & Pluie': 4, 'Fleurs de Nuit': 5, 'HÔTEL DES ÉCHOS': 6, 'DISQUES SATELLITE': 7 } as Record<string, number>;
@@ -165,5 +167,5 @@ export function creerBoutiques(liste: Boutique[], anisotropie: number, points: P
     avant.set(Math.sin(b.angle), 0, Math.cos(b.angle));
     sources.push({ x: b.p.x + avant.x * 1.6, z: b.p.z + avant.z * 1.6, couleur: c, force: .75, hauteur: 2.3 });
   }
-  return g;
+  return { groupe: g, semis };
 }

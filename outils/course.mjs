@@ -1,9 +1,9 @@
 // Course complète en temps réel, version compilée : cadence de chaque tour, puis écran de fin et Rejouer.
-//   npm run build && node outils/course.mjs [auto|peloton] [qualite]    (peloton : les 4 échos restent à l'écran)
+//   npm run build && node outils/course.mjs [auto|peloton] [qualite|adaptee] [premier tour]    (peloton : les 4 échos restent à l'écran)
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 
-const [mode = 'peloton', qualite = 'moyenne'] = process.argv.slice(2);
+const [mode = 'peloton', qualite = 'moyenne', premier = '1'] = process.argv.slice(2);
 const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
 const nav = await puppeteer.launch({
   executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 400000,
@@ -15,7 +15,7 @@ try {
   const page = await nav.newPage();
   page.on('pageerror', (e) => erreurs.push(e.message));
   page.on('console', (m) => { if (['error', 'warn'].includes(m.type())) erreurs.push(m.text().slice(0, 300)); });
-  await page.goto(`${serveur.resolvedUrls.local[0]}?auto=${mode}&ips&qualite=${qualite}`);
+  await page.goto(`${serveur.resolvedUrls.local[0]}?auto=${mode}&ips&tour=${premier}${qualite === 'adaptee' ? '' : `&qualite=${qualite}`}`);
   await page.waitForSelector('canvas');
   const r = await page.evaluate(() => new Promise((fin) => {
     const tours = {}, tour = document.getElementById('tour'), ips = document.getElementById('ips'), ecran = document.getElementById('fin');

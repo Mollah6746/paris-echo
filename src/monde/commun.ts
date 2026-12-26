@@ -53,7 +53,10 @@ export function materiau(p: ShaderMaterialParameters) {
  * Matériau des objets instanciés : couleur par sommet, éclairage lu dans la carte.
  * Attribut `emis` : part de lumière propre (vitres, feux), insensible à la teinte d'instance.
  */
-export const materiauObjet = (options: { feuillage?: Texture } = {}) => materiau({
+export const materiauObjet = (options: { feuillage?: Texture } = {}) => (options.feuillage ? creerObjet(options) : (objetSimple ??= creerObjet({})));
+/** Partagé par tous les objets sans texture : la carte graphique ne change pas de réglages entre eux. */
+let objetSimple: ShaderMaterial | undefined;
+const creerObjet = (options: { feuillage?: Texture }) => materiau({
   uniforms: options.feuillage ? { feuilles: { value: options.feuillage } } : {},
   side: options.feuillage ? 2 : 0,
   vertexShader: /* glsl */ `

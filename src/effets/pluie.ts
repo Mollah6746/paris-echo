@@ -10,7 +10,8 @@ export class Pluie {
   readonly maillage: Mesh;
   private readonly u = { centre: { value: new Vector3() }, chute: { value: new Vector3() }, trait: { value: new Vector3() }, force: { value: CONFIG.ambiance.pluie } };
 
-  constructor(n: number) {
+  constructor(private readonly maximum: number) {
+    const n = maximum;
     const g = new InstancedBufferGeometry(), plan = new PlaneGeometry(1, 1), r = hasard(66);
     g.index = plan.index;
     g.setAttribute('position', plan.attributes.position);
@@ -43,6 +44,8 @@ export class Pluie {
     this.maillage.frustumCulled = false;
     this.maillage.renderOrder = 7;
   }
+
+  set nombre(n: number) { (this.maillage.geometry as InstancedBufferGeometry).instanceCount = Math.min(n, this.maximum); }
 
   mettreAJour(camera: PerspectiveCamera, v: Vehicule, dt: number) {
     const u = this.u, T = [26, 11, 26], vent = 1.6;

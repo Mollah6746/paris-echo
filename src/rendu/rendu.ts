@@ -100,7 +100,13 @@ const NIVEAUX = 5;
 
 export class Rendu {
   readonly gl: WebGLRenderer;
-  readonly qualite: (typeof CONFIG.qualites)[Qualite];
+  qualite: (typeof CONFIG.qualites)[Qualite];
+  /** Appelé quand la cadence réclame une autre qualité. */
+  onQualite: ((q: Qualite) => void) | null = null;
+  private lent = 0;
+  private libre = 0;
+  /** Une seule remontée, pour ne pas osciller ; rebrancher le chargeur en autorise une autre. */
+  remontees = 1;
   /** Part de la définition réellement calculée. On ne change que la zone dessinée : aucune réallocation, donc aucun à-coup. */
   echelle = 1;
   /** Désactivé pendant les mesures. */
@@ -143,14 +149,33 @@ export class Rendu {
     this.camera.aspect = l / h;
   }
 
-  /** Ajuste la définition par petits pas pour tenir la cadence. */
+  changerQualite(q: Qualite) {
+    this.qualite = CONFIG.qualites[q];
+    this.cible.dispose();
+    this.cible.samples = this.qualite.anticrenelage;
+    this.echelle = 1;
+    this.lent = this.libre = this.images = this.tempsGpu = 0;
+    this.moyenne = 1 / 60;
+    this.redimensionner(innerWidth, innerHeight);
+  }
+
+  /** Tient la cadence : d'abord la qualité, ensuite la définition, par petits pas. */
   surveiller(dt: number) {
-    if (!this.adaptatif || dt > 0.09) return;
-    this.moyenne += (dt - this.moyenne) * 0.05;
+    if (!this.adaptatif || dt > 0.3) return;
+    this.moyenne += (dt - this.moyenne) * Math.min(1, dt * 2.5);
+    if (this.onQualite) {
+      const R = CONFIG.rendu, basse = this.qualite === CONFIG.qualites.basse;
+      this.lent = !basse && this.moyenne > 1 / R.ipsMin ? this.lent + dt : 0;
+      if (this.lent > R.delaiBaisse) { this.onQualite('basse'); return; }
+      this.libre = basse && this.remontees > 0 && this.echelle === 1 && this.tempsGpu > 0 && this.tempsGpu < R.gpuLibre && this.moyenne < 1 / 57 ? this.libre + dt : 0;
+      if (this.libre > R.delaiHausse) { this.remontees--; this.onQualite('moyenne'); return; }
+    }
     if (++this.images < 45) return;
     const R = CONFIG.rendu, min = this.qualite.echelleMin;
     let pas = 0;
-    if (this.tempsGpu > 0) pas = this.tempsGpu > R.gpuMax ? -0.05 : this.tempsGpu < R.gpuConfort ? 0.05 : 0;
+    // Trop lent même en qualité basse : on réduit, quelle qu'en soit la cause.
+    if (this.moyenne > 1 / R.ipsMin && this.qualite === CONFIG.qualites.basse) pas = -0.05;
+    else if (this.tempsGpu > 0) pas = this.tempsGpu > R.gpuMax ? -0.05 : this.tempsGpu < R.gpuConfort && this.moyenne < R.imageMax ? 0.05 : 0;
     else if (this.moyenne > R.imageMax) pas = -0.05;
     if (!pas) return;
     this.images = 0;

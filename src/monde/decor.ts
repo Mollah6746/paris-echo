@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3,
+  InstancedMesh, Matrix4, Mesh, PerspectiveCamera, PlaneGeometry, Quaternion, ShaderMaterial, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
@@ -8,7 +8,8 @@ import { hasard } from '../coeur/maths';
 import { COMMERCES, carteFlaques, normaleBitume } from '../rendu/textures';
 import { LARGEUR_BOUTIQUE, creerBoutiques, type Boutique } from './boutiques';
 import { COMMUN, calculerCarte, materiau, materiauObjet, type Source } from './commun';
-import { colorer, instancier } from './geometrie';
+import { colorer } from './geometrie';
+import { Semis } from './semis';
 import { creerMobilier } from './mobilier';
 import { SEINE, type Piste } from './piste';
 import { creerSeine } from './seine';
@@ -297,7 +298,8 @@ function placerImmeubles(piste: Piste) {
 export class Decor {
   readonly groupe = new Group();
   private readonly lampes: Vector3[] = [];
-  private readonly limites: InstancedMesh[] = [];
+  private readonly semis: Semis[] = [];
+  private readonly avant = new Vector3();
   private readonly proches: { p: Vector3; d: number }[] = [];
 
   constructor(piste: Piste, anisotropie: number) {
@@ -344,15 +346,16 @@ export class Decor {
     }
     const geo = new BoxGeometry(1, 1, 1, 1, 2, 1);
     const quat = new Quaternion();
-    const blocs = instancier(geo, materiauFacade(), immeubles.map((q) => new Matrix4().compose(q.p, quat.setFromAxisAngle(Y, q.cap), UN)), {
+    const blocs = new Semis(geo, materiauFacade(), immeubles.map((q) => new Matrix4().compose(q.p, quat.setFromAxisAngle(Y, q.cap), UN)), {
+      rayon: 28,
       attribut: { nom: 'gabarit', taille: 4, valeurs: immeubles.flatMap((q) => q.g) },
     });
-    // La sphère de tri vient du cube unité : on l'agrandit à la taille d'un immeuble.
-    for (const b of blocs.children as InstancedMesh[]) b.boundingSphere!.radius += 28;
-    g.add(blocs, creerBoutiques(boutiques, anisotropie, points, sources), creerMobilier(piste, boutiques, toits, sources), creerSeine(anisotropie, points, sources));
+    const rez = creerBoutiques(boutiques, anisotropie, points, sources);
+    this.semis.push(blocs, ...rez.semis, ...creerMobilier(piste, boutiques, toits, sources));
+    for (const x of this.semis) g.add(x.groupe);
+    g.add(rez.groupe, creerSeine(anisotropie, points, sources));
     g.add(halos(points, 5.2, .5, false), halos(points.filter((p) => p.reflet), 3.4, .5, true));
     calculerCarte(piste, sources);
-    g.traverse((o) => { if (o.userData.portee) this.limites.push(o as InstancedMesh); });
 
     // Ligne de départ
     const damier = materiau({
@@ -387,7 +390,7 @@ export class Decor {
       colorer(new BoxGeometry(.9, .07, .26).translate(-2.05, 7.12, 0), fer),
       colorer(new BoxGeometry(.8, .03, .2).translate(-2.05, 7.08, 0), CONFIG.palette.ambre, 7),
     ])!;
-    this.groupe.add(instancier(geo, materiauObjet(), places));
+    this.semis.push(new Semis(geo, materiauObjet(), places, { rayon: 4, portee: 420 }));
   }
 
   /** Flèches lumineuses à l'extérieur des virages serrés : on lit la trajectoire de loin. */
@@ -421,9 +424,11 @@ export class Decor {
   }
 
   /** Choisit les lampadaires dont le reflet est détaillé ; `lampes` reçoit aussi leur intensité. */
-  mettreAJour(centre: Vector3) {
-    // Les petits objets lointains ne sont pas dessinés : la brume et la taille les rendent invisibles.
-    for (const m of this.limites) m.visible = m.boundingSphere!.center.distanceTo(centre) - m.boundingSphere!.radius < m.userData.portee;
+  mettreAJour(centre: Vector3, camera: PerspectiveCamera) {
+    const f = camera.getWorldDirection(this.avant), sol = Math.hypot(f.x, f.z) || 1;
+    // L'ouverture au sol s'élargit quand la caméra penche ou s'incline.
+    const k = (Math.tan(camera.fov * Math.PI / 360) * Math.max(camera.aspect, 1) * 1.08) / sol;
+    for (const s of this.semis) s.mettreAJour(camera, f.x / sol, f.z / sol, k);
     const l = this.proches;
     let n = 0;
     for (const p of this.lampes) {

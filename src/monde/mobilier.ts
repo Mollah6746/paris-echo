@@ -1,26 +1,29 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Group, Matrix4, PlaneGeometry, Quaternion, Shape, Vector3, type Material } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, Vector3, type Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hasard } from '../coeur/maths';
 import { COMMERCES, feuillage } from '../rendu/textures';
 import type { Boutique } from './boutiques';
 import { materiauObjet, type Source } from './commun';
-import { colorer, instancier } from './geometrie';
+import { colorer } from './geometrie';
+import { Semis } from './semis';
 import { SEINE, type Piste } from './piste';
 
 const Y = new Vector3(0, 1, 0);
 const boite = (l: number, h: number, p: number, x: number, y: number, z: number, c: number, e = 0) => colorer(new BoxGeometry(l, h, p).translate(x, y, z), c, e);
 
-function arbre() {
+/** `leger` : moins de feuilles, plus grandes, pour les arbres lointains. */
+function arbre(leger = false) {
   const r = hasard(5), pieces: BufferGeometry[] = [
-    colorer(new CylinderGeometry(.13, .21, 3.6, 8).translate(0, 1.95, 0), 0x6a6458),
-    colorer(new CylinderGeometry(.75, .75, .05, 16).translate(0, .18, 0), 0x181a22),
+    colorer(new CylinderGeometry(.13, .21, 3.6, leger ? 4 : 8, 1, leger).translate(0, 1.95, 0), 0x6a6458),
   ];
+  if (!leger) pieces.push(colorer(new CylinderGeometry(.75, .75, .05, 16).translate(0, .18, 0), 0x181a22));
   for (let i = 0; i < 4; i++) {
     const a = i * 1.57 + .5;
-    pieces.push(colorer(new CylinderGeometry(.045, .09, 2.3, 5).translate(0, 1.15, 0).rotateZ(-.55).rotateY(a).translate(0, 3.5, 0), 0x5a5448));
+    pieces.push(colorer(new CylinderGeometry(.045, .09, 2.3, leger ? 3 : 5, 1, true).translate(0, 1.15, 0).rotateZ(-.55).rotateY(a).translate(0, 3.5, 0), 0x5a5448));
   }
   for (let i = 0; i < 21; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * 1.75, y = 4.4 + r() * 2.9 - 0, t = 1.5 + r() * .8;
+    const garde = !leger || i % 2 === 0;
+    const a = r() * 6.283, d = Math.sqrt(r()) * 1.75, y = 4.4 + r() * 2.9 - 0, t = (1.5 + r() * .8) * (leger ? 1.32 : 1);
     const f = colorer(new PlaneGeometry(t, t).rotateX((r() - .5) * 1.7).rotateY(a).translate(Math.cos(a) * d, y, Math.sin(a) * d), 0xffffff, 0, true);
     // Normales rayonnantes et sommet assombri : volume doux malgré des plans
     const p = f.attributes.position, n = f.attributes.normal, c = f.attributes.color, v = new Vector3();
@@ -30,7 +33,7 @@ function arbre() {
       const o = 1.15 - .16 * (p.getY(k) - 4);
       c.setXYZ(k, o, o, o * .9);
     }
-    pieces.push(f);
+    if (garde) pieces.push(f);
   }
   return mergeGeometries(pieces)!;
 }
@@ -62,9 +65,9 @@ function terrasse() {
 }
 
 /** Citadine garée, inventée : deux profils extrudés à bords arrondis. */
-function citadine() {
+function citadine(leger = false) {
   const profil = (pts: number[][]) => { const s = new Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); s.closePath(); return s; };
-  const extruder = (pts: number[][], l: number, b: number, c: number) => colorer(new ExtrudeGeometry(profil(pts), { depth: l - b * 2, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(l / 2 - b)).rotateY(-Math.PI / 2), c);
+  const extruder = (pts: number[][], l: number, b: number, c: number) => colorer(new ExtrudeGeometry(profil(pts), { depth: leger ? l : l - b * 2, bevelEnabled: !leger, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(leger ? l / 2 : l / 2 - b)).rotateY(-Math.PI / 2), c);
   const p = [
     extruder([[-1.9, .42], [-1.92, .78], [-1.75, .92], [.75, .90], [1.65, .76], [1.86, .58], [1.86, .34], [-1.8, .32]], 1.68, .10, 0xffffff),
     extruder([[-1.72, .92], [-1.45, 1.36], [-.05, 1.42], [.82, .92]], 1.42, .10, 0x0c1018),
@@ -73,10 +76,10 @@ function citadine() {
   ];
   for (const s of [1, -1]) {
     p.push(boite(.30, .09, .04, s * .60, .72, 1.86, 0xb8c4d8, .05), boite(.34, .07, .04, s * .60, .78, -2.02, 0x7a0a18, .5));
-    p.push(boite(.12, .10, .16, s * .92, .98, .55, 0x14161e));
+    if (!leger) p.push(boite(.12, .10, .16, s * .92, .98, .55, 0x14161e));
     for (const z of [1.18, -1.22]) {
-      p.push(colorer(new CylinderGeometry(.32, .32, .22, 14).rotateZ(Math.PI / 2).translate(s * .76, .32, z), 0x0a0b0e));
-      p.push(colorer(new CylinderGeometry(.19, .19, .24, 8).rotateZ(Math.PI / 2).translate(s * .76, .32, z), 0x6a7080));
+      p.push(colorer(new CylinderGeometry(.32, .32, .22, leger ? 7 : 14).rotateZ(Math.PI / 2).translate(s * .76, .32, z), 0x0a0b0e));
+      if (!leger) p.push(colorer(new CylinderGeometry(.19, .19, .24, 8).rotateZ(Math.PI / 2).translate(s * .76, .32, z), 0x6a7080));
     }
   }
   return mergeGeometries(p)!;
@@ -89,15 +92,15 @@ function cheminee() {
 }
 
 export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: Vector3; cap: number }[], sources: Source[]) {
-  const g = new Group(), r = hasard(404), w = piste.demiLargeur, p = new Vector3();
+  const liste: Semis[] = [], r = hasard(404), w = piste.demiLargeur, p = new Vector3();
   const objet = materiauObjet();
   const surQuai = (q: Vector3) => q.x < -4 && Math.abs(q.z) < 175;
   const sousPont = (q: Vector3, m: number) => Math.abs(q.z - SEINE.pont) < SEINE.pontDemi + m && q.x < 48;
   type Pose = { p: Vector3; a: number; e: number; c?: Color };
-  const semer = (geo: BufferGeometry, mat: Material, poses: Pose[], portee: number) => {
+  const semer = (geo: BufferGeometry, mat: Material, poses: Pose[], portee: number, rayon: number, loin?: { geo: BufferGeometry; distance: number }) => {
     const q = new Quaternion(), e = new Vector3();
-    g.add(instancier(geo, mat, poses.map((o) => new Matrix4().compose(o.p, q.setFromAxisAngle(Y, o.a), e.setScalar(o.e))),
-      poses[0]?.c ? { portee, couleurs: poses.map((o) => o.c!) } : { portee }));
+    liste.push(new Semis(geo, mat, poses.map((o) => new Matrix4().compose(o.p, q.setFromAxisAngle(Y, o.a), e.setScalar(o.e))),
+      poses[0]?.c ? { portee, rayon, loin, couleurs: poses.map((o) => o.c!) } : { portee, rayon, loin }));
   };
   const cap = (d: number) => { const i = Math.floor(d / piste.pas) % piste.n; return Math.atan2(piste.tx[i], piste.tz[i]); };
   /** Reste sur le trottoir, même à l'intérieur d'un virage serré. */
@@ -120,9 +123,9 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
       autos.push({ p: p.clone().setY(.15), a: cap(d) + (s > 0 ? Math.PI : 0), e: 1, c: peintures[Math.floor(r() * peintures.length)] });
     }
   }
-  semer(arbre(), materiauObjet({ feuillage: feuillage() }), arbres, 230);
-  semer(banc(), objet, bancs, 90);
-  semer(citadine(), objet, autos, 170);
+  semer(arbre(), materiauObjet({ feuillage: feuillage() }), arbres, 260, 4, { geo: arbre(true), distance: 62 });
+  semer(banc(), objet, bancs, 90, 1.5);
+  semer(citadine(), objet, autos, 190, 3, { geo: citadine(true), distance: 38 });
 
   const tables: Pose[] = [];
   for (const b of boutiques) if (b.ouverte && COMMERCES[b.type].genre === 0) {
@@ -130,7 +133,7 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
     tables.push({ p: q, a: b.angle, e: 1 });
     sources.push({ x: q.x, z: q.z, couleur: new Color(0xffa04a), force: .5, hauteur: 1.6 });
   }
-  semer(terrasse(), objet, tables, 90);
-  semer(cheminee(), objet, toits.map((t) => ({ p: t.p, a: t.cap, e: 1 })), 300);
-  return g;
+  semer(terrasse(), objet, tables, 90, 3);
+  semer(cheminee(), objet, toits.map((t) => ({ p: t.p, a: t.cap, e: 1 })), 320, 3);
+  return liste;
 }
