@@ -23,6 +23,8 @@ export class Clavier {
   constructor() {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // Une fenêtre ouverte garde le clavier pour elle : Échap la ferme, et l'on peut y écrire
+      if (document.querySelector('dialog[open]')) return;
       // Dans un menu, les flèches et Espace servent aux curseurs et aux boutons.
       const menu = e.target instanceof HTMLInputElement || e.target instanceof HTMLButtonElement;
       if (e.code in TOUCHES && !menu) { this.enfoncees.add(e.code); e.preventDefault(); const t = TOUCHES[e.code]; if (!e.repeat) this.onTouche(true, t === 'droite' ? 1 : t === 'gauche' ? -1 : 0); }

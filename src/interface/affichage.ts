@@ -3,6 +3,7 @@ import { borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
 import type { Course, Evenement } from '../course/course';
 import type { Records } from '../course/records';
+import type { Releve } from '../course/releve';
 import type { Piste } from '../monde/piste';
 import { Carte } from './carte';
 
@@ -132,7 +133,7 @@ export class Affichage {
 
   fermerFin() { this.fin.hidden = true; }
 
-  afficherFin() {
+  afficherFin(r0: Releve) {
     const c = this.course, mini = Math.min(...c.tours);
     el('fin-total').textContent = duree(c.total);
     const r = this.ancienRecord;
@@ -152,6 +153,8 @@ export class Affichage {
     el('fin-frolements').textContent = String(c.frolements);
     el('fin-serie').textContent = c.meilleureSerie ? `×${c.meilleureSerie}` : '–';
     el('fin-chocs').textContent = String(c.chocs);
+    el('fin-vitesse').textContent = String(Math.round(r0.vmax));
+    el('fin-drift').textContent = `${r0.drift.toFixed(1).replace('.', ',')} s`;
     this.fin.hidden = false;
     el('rejouer').focus();
   }

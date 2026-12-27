@@ -1,9 +1,15 @@
 import { CONFIG, type Qualite } from './config';
+import { calmer, CONFORT } from './coeur/confort';
+import { depuisAncre } from './course/partage';
 import { Clavier } from './interface/clavier';
 import { ChoixCircuit } from './interface/circuits';
 import { EcranGarage } from './interface/garage';
+import { EcranEpreuves } from './interface/epreuves';
+import { FenetrePartage } from './interface/partager';
 import { ModePhoto } from './interface/photo';
-import { Jeu } from './jeu';
+import { EcranStatistiques } from './interface/statistiques';
+import { Tactile, telephone } from './interface/tactile';
+import { Jeu, type Epreuve } from './jeu';
 import { CIRCUITS } from './monde/piste';
 import { Choix } from './voiture/choix';
 
@@ -20,8 +26,10 @@ function demarrer() {
   let choisie: string | null = options.get('qualite');
   try { choisie ??= localStorage.getItem(CLE_QUALITE); } catch { /* stockage refusé */ }
   try { dernier ??= localStorage.getItem(CLE_CIRCUIT); } catch { /* stockage refusé */ }
-  const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : 'moyenne', new Choix(!options.has('auto'), options), CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
-  const clavier = new Clavier();
+  // Un téléphone commence plus léger ; s'il est à l'aise, la qualité remonte d'elle-même.
+  const depart: Qualite = telephone() ? 'basse' : 'moyenne';
+  const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : depart, new Choix(!options.has('auto'), options), CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
+  const clavier = new Clavier(), tactile = new Tactile();
   const compteur = options.has('ips') ? el('ips') : null;
   if (compteur) compteur.hidden = false;
   let imagesPause = 0;
@@ -37,7 +45,7 @@ function demarrer() {
   montrerQualite();
   for (const b of boutons) b.addEventListener('click', () => {
     const q = b.dataset.qualite!;
-    if (estQualite(q)) { jeu.rendu.onQualite = null; changerQualite(q); } else { automatique(); jeu.rendu.remontees = 1; changerQualite('moyenne'); }
+    if (estQualite(q)) { jeu.rendu.onQualite = null; changerQualite(q); } else { automatique(); jeu.rendu.remontees = 1; changerQualite(depart); }
     try { localStorage.setItem(CLE_QUALITE, q); } catch { /* stockage refusé */ }
   });
   // Chargeur rebranché : en automatique, on retente aussitôt la qualité moyenne.
@@ -46,12 +54,13 @@ function demarrer() {
     if (b.charging && jeu.rendu.onQualite) { jeu.rendu.remontees = 1; changerQualite('moyenne'); }
   }));
   let images = 0, depuis = performance.now();
-  jeu.commandes = () => clavier.lire();
+  jeu.commandes = () => (tactile.actif ? tactile : clavier).lire();
   jeu.demo.prudent = options.get('auto') === 'peloton';
 
   let enPause = false, precedent = performance.now(), conduite = 0;
   const pause = (oui: boolean) => {
     enPause = oui;
+    tactile.relacher();
     el('pause').hidden = !oui;
     jeu.son.suspendre(oui);
     if (oui) el('reprendre').focus();
@@ -76,9 +85,40 @@ function demarrer() {
     jeu.choisir(d);
     try { localStorage.setItem(CLE_CIRCUIT, d.cle); } catch { /* stockage refusé */ }
   });
-  const menu = () => { pause(false); jeu.son.demarrer(); jeu.recommencer(); jeu.passerA('titre'); choix.actualiser(); };
+  const menu = () => { pause(false); jeu.son.demarrer(); jeu.retournerAuTitre(); choix.suivre(jeu.piste); epreuves.actualiser(); };
   el('menu').addEventListener('click', menu);
   el('menu-pause').addEventListener('click', menu);
+  /** Au doigt : plein écran et format paysage, quand le navigateur le permet. */
+  const pleinEcran = () => {
+    if (!tactile.actif || !telephone() || document.fullscreenElement) return;
+    const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+    void document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).then(() => o.lock?.('landscape')).catch(() => { /* refusé : on joue dans la page */ });
+  };
+  const lancer = (e: Epreuve) => {
+    if (jeu.etape !== 'titre' || choix.occupe) return;
+    pleinEcran();
+    jeu.son.demarrer();
+    choix.occupe = true;
+    el('choix').classList.add('occupe');
+    // Le bouton réagit d'abord, le décor se construit ensuite
+    requestAnimationFrame(() => setTimeout(() => { jeu.engager(e); choix.suivre(jeu.piste); choix.occupe = false; el('choix').classList.remove('occupe'); }, 0));
+  };
+  const epreuves = new EcranEpreuves(jeu, lancer), partage = new FenetrePartage(jeu), stats = new EcranStatistiques(jeu.historique);
+  jeu.onImage = () => { epreuves.mettreAJour(); if (tactile.actif) tactile.jauge(jeu.vehicule.nitro, jeu.vehicule.nitroActive); };
+  jeu.onCourse = () => epreuves.noter();
+  jeu.onResultats = () => epreuves.conclure();
+  epreuves.recevoir(depuisAncre(location.hash));
+  // Lien ouvert dans un onglet où le jeu tourne déjà
+  addEventListener('hashchange', () => { const p = depuisAncre(location.hash); if (p) epreuves.recevoir(p); });
+  el('partager').addEventListener('click', () => partage.ouvrir());
+  el('ouvrir-stats').addEventListener('click', () => { if (jeu.etape === 'titre') stats.ouvrir(); });
+  el('bouton-pause').addEventListener('click', () => { if (!enPause && enCourse()) pause(true); });
+  el('replacer').addEventListener('click', () => { pause(false); if (jeu.etape === 'course') jeu.replacer(); });
+  const calme = el('calme') as HTMLInputElement;
+  calme.checked = CONFORT.calme;
+  calme.addEventListener('change', () => { calmer(calme.checked); imagesPause = 0; });
+  // Sur iPhone, le son ne peut démarrer qu'au doigt levé
+  for (const g of ['pointerup', 'touchend'] as const) addEventListener(g, () => { if (jeu.son.contexte && jeu.son.contexte.state !== 'running') jeu.son.demarrer(); });
   const ouvrirGarage = () => { if (jeu.etape !== 'titre' || choix.occupe) return; jeu.son.demarrer(); jeu.entrerGarage(); garage.actualiser(); (document.activeElement as HTMLElement | null)?.blur(); };
   const fermerGarage = () => { if (jeu.etape !== 'garage') return; jeu.sortirGarage(); (document.activeElement as HTMLElement | null)?.blur(); };
   const garage = new EcranGarage(jeu, fermerGarage);
@@ -89,10 +129,11 @@ function demarrer() {
     if (l === 'p') { photographier(); return photo.actif; }
     return false;
   };
-  el('courir').addEventListener('click', () => continuer(false));
+  el('courir').addEventListener('click', () => { pleinEcran(); continuer(false); });
   const continuer = (conduite: boolean, sens = 0) => { if (photo.actif) return; if (jeu.etape === 'garage') { if (sens) garage.voisine(sens); return; } if (jeu.etape === 'titre' && (sens || choix.occupe)) { if (sens) choix.voisin(sens); return; } if (enPause || jeu.automatique) return; jeu.son.demarrer(); jeu.continuer(conduite); };
   clavier.onTouche = continuer;
-  addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button, input, label, #garage')) continuer(false); });
+  // Au doigt, l'écran-titre ne démarre que par ses boutons : on peut y toucher sans rien lancer
+  addEventListener('pointerdown', (e) => { if (!(e.target as HTMLElement).closest('button, input, label, dialog, #garage, #choix') && !(e.pointerType === 'touch' && jeu.etape === 'titre')) continuer(false); });
   const son = jeu.son, reglage = (nom: 'musique' | 'effets') => {
     const c = el(`volume-${nom}`) as HTMLInputElement, ecrire = () => { el(`volume-${nom}-texte`).textContent = `${c.value} %`; };
     c.value = String(Math.round(son.reglages[nom] * 100));
@@ -103,7 +144,7 @@ function demarrer() {
   reglage('musique');
   reglage('effets');
   const silence = () => son.changer({ coupe: !son.reglages.coupe });
-  son.onChange = () => { el('muet').hidden = !son.reglages.coupe; el('couper').textContent = son.reglages.coupe ? 'Rétablir le son (M)' : 'Couper le son (M)'; };
+  son.onChange = () => { el('muet').hidden = !son.reglages.coupe; el('couper').textContent = (son.reglages.coupe ? 'Rétablir le son' : 'Couper le son') + (tactile.actif ? '' : ' (M)'); };
   son.onChange();
   clavier.onSon = silence;
   el('couper').addEventListener('click', silence);

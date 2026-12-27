@@ -42,6 +42,9 @@ export class ChoixCircuit {
     }
   }
 
+  /** Circuit changé ailleurs (épreuve). */
+  suivre(p: Piste) { this.actuel = p; this.actualiser(); }
+
   voisin(sens: number) {
     const i = CIRCUITS.indexOf(this.actuel.definition);
     this.prendre(CIRCUITS[(i + sens + CIRCUITS.length) % CIRCUITS.length]);

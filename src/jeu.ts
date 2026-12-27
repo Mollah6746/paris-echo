@@ -1,11 +1,16 @@
 import { Color, FogExp2, Group, HemisphereLight, Scene, type Object3D } from 'three';
 import { CONFIG, type CleVoiture, type Qualite } from './config';
+import { CONFORT, vibrer } from './coeur/confort';
 import { amortir, angle, borner } from './coeur/maths';
 import { PiloteDemo } from './conduite/pilote';
 import { COMMANDES_NEUTRES, Vehicule, type Commandes } from './conduite/vehicule';
 import { Course } from './course/course';
 import type { Echo } from './course/echo';
+import { Defis, valeur, type Defi } from './course/defi';
+import { Historique } from './course/historique';
+import type { Partage } from './course/partage';
 import { Records } from './course/records';
+import { Releve } from './course/releve';
 import { LignesAir } from './effets/air';
 import { Effets } from './effets/effets';
 import { Pluie } from './effets/pluie';
@@ -34,8 +39,19 @@ const IMMOBILE = { vitesse: 0, trajectoire: 0 };
 /** Étapes du jeu, dans l'ordre. « resultats » : l'écran de fin, devant le replay qui tourne en boucle. */
 export type Etape = 'titre' | 'garage' | 'intro' | 'decompte' | 'course' | 'arrivee' | 'replay' | 'resultats';
 
+/** Course à conditions imposées : défi du jour, ou temps reçu par un lien. */
+export interface Epreuve { circuit: DefinitionPiste; voiture: CleVoiture; defi?: Defi; rival?: Partage }
+
 export class Jeu {
   readonly son = new Son();
+  readonly historique: Historique;
+  readonly defis: Defis;
+  releve = new Releve();
+  epreuve: Epreuve | null = null;
+  /** Appelés à la fin de chaque mise à jour, au départ d'une course et devant les résultats. */
+  onImage = () => {};
+  onCourse = () => {};
+  onResultats = () => {};
   etape: Etape = 'course';
   /** Temps réel passé dans l'étape. */
   tempsEtape = 0;
@@ -87,6 +103,8 @@ export class Jeu {
   /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
   constructor(conteneur: HTMLElement, public qualite: Qualite, readonly choix: Choix, circuit: DefinitionPiste = CIRCUITS[0], private readonly demonstration = false) {
     this.automatique = demonstration;
+    this.historique = new Historique(!demonstration);
+    this.defis = new Defis(!demonstration);
     this.cinema = new Cinema(this.vue.camera, undefined!);
     this.rendu = new Rendu(conteneur, this.scene, this.vue.camera, qualite);
     const s = this.scene;
@@ -163,10 +181,35 @@ export class Jeu {
     this.rendu.scene = this.scene;
     this.scene.add(this.ciel);
     this.poserEnVille();
-    this.vehicule = new Vehicule(this.piste, this.choix.profil);
-    if (this.voitureChangee) this.prechauffer(); else this.recommencer();
+    this.reprendreVolant();
     this.passerA('titre');
     this.affichage.voiler();
+  }
+
+  /** Lance une épreuve : circuit et voiture imposés, sans toucher aux choix du joueur. */
+  engager(e: Epreuve) {
+    this.choix.imposee = e.voiture;
+    this.equiper();
+    if (this.piste.definition === e.circuit) this.reprendreVolant(); else this.choisir(e.circuit);
+    this.epreuve = e;
+    this.passerA('titre');
+    this.onCourse();
+    this.passerA('intro');
+  }
+
+  /** Quitte la course pour l'écran-titre, et rend sa voiture au joueur après une épreuve. */
+  retournerAuTitre() {
+    if (this.epreuve) {
+      this.epreuve = this.choix.imposee = null;
+      this.equiper();
+      this.reprendreVolant();
+    } else this.recommencer();
+    this.passerA('titre');
+  }
+
+  private reprendreVolant() {
+    this.vehicule = new Vehicule(this.piste, this.choix.profil);
+    if (this.voitureChangee) this.prechauffer(); else this.recommencer();
   }
 
   tournerGarage(dx: number, dy: number) { this.garage?.tourner(dx, dy); }
@@ -232,7 +275,7 @@ export class Jeu {
   private appliquerQualite() {
     const q = this.rendu.qualite;
     this.pluie.nombre = q.pluie;
-    this.pluie.finesse = Math.max(1, .95 / q.densitePixelsMax);
+    this.pluie.finesse = this.rendu.finessePluie;
     this.voiture.refletVisible = this.echos.refletVisible = q.refletVoiture;
     COMMUN.nbLampes.value = q.lampes;
     if (this.garage) this.garage.leger = q.lampes < 3;
@@ -259,13 +302,13 @@ export class Jeu {
     const lieu = this.piste.definition.accueil;
     if (e === 'titre' && lieu) this.replacer(lieu.distance);
     // Du titre à la course, la voiture rejoint son point de départ derrière le fondu au noir
-    else if (avant === 'titre' && lieu) { this.course.commencer(this.vehicule); this.memoriser(); this.vue.replacer(this.vehicule); }
+    else if (avant === 'titre' && lieu) { this.course.commencer(this.vehicule); this.releve = new Releve(); this.memoriser(); this.vue.replacer(this.vehicule); }
     if (e === 'decompte') this.cinema.retenir();
     if (e === 'replay') {
       this.replay = new Replay(this.course.dernierTour!, this.course.echos, this.vehicule);
       this.lancerReplay();
     }
-    if (e === 'resultats') this.affichage.afficherFin(); else this.affichage.fermerFin();
+    if (e === 'resultats') { this.affichage.afficherFin(this.releve); this.onResultats(); } else this.affichage.fermerFin();
     if (e === 'intro' || e === 'replay' || e === 'garage' || (e === 'decompte' && avant === 'resultats')) this.affichage.voiler();
   }
 
@@ -299,6 +342,8 @@ export class Jeu {
     this.replay = null;
     this.voiture.phares = this.voiture.neons = this.flou = 1;
     this.course.commencer(this.vehicule);
+    this.releve = new Releve();
+    this.onCourse();
     this.cumul = this.ralenti = 0;
     this.allure = 1;
     COMMUN.onde.value.w = 0;
@@ -345,6 +390,7 @@ export class Jeu {
       this.gaz = c.gaz > 0;
       v.avancer(pas, c);
       this.course.avancer(pas, v);
+      this.releve.avancer(pas, v, this.course);
       choc = Math.max(choc, v.choc);
       if (v.coteMur) mur = v.coteMur;
     }
@@ -367,11 +413,13 @@ export class Jeu {
       } else if (e.type === 'choc') {
         choc = Math.max(choc, 8 + e.perte * .6);
         this.effets.heurt(v, e.echo);
+        vibrer(70);
       } else if (e.type === 'frolement') {
         // Plus la série est longue, plus l'effet est fort
         const rang = Math.min(e.serie, 4);
         this.ralenti = CONFIG.echos.frolement.dureeRalenti + .05 * (rang - 1);
-        this.eclat = rang - 1;
+        this.eclat = CONFORT.calme ? 0 : rang - 1;
+        vibrer(15 + 8 * rang);
         if (rang > 1) { this.effets.serie(v, this.voiture, e.echo.couleur, rang); this.rendu.declencherOnde(.35 * rang); }
         if (rang > 2) { COMMUN.onde.value.set(x, z, 0, .3 * rang); COMMUN.ondeCouleur.value = new Color(e.echo.couleur); }
         this.son.frolement(-Math.sign(e.echo.gauche) || 1, e.serie);
@@ -382,11 +430,12 @@ export class Jeu {
         this.rendu.declencherOnde(.5);
       } else if (e.type === 'fin') {
         this.son.arrivee();
+        this.enregistrer();
         this.passerA('arrivee');
       }
     }
     this.course.evenements.length = 0;
-    if (choc > 3) this.son.choc(choc / 20);
+    if (choc > 3) { this.son.choc(choc / 20); if (choc < 8) vibrer(25); }
     this.echos.mettreAJour(this.course.echos, this.voiture.groupe.matrixWorld, reste, dt);
     this.effets.echos(this.course.echos, this.echos.poses, dt);
     this.air.mettreAJour(v.aspiration, simule ? v.vitesse : 0, this.course.aspire?.couleur ?? null, dt);
@@ -416,6 +465,15 @@ export class Jeu {
       allure: this.allure, gaz: this.gaz, couches: 1 + this.course.echos.length,
       conduite: e === 'titre' ? 0 : e === 'intro' ? (this.tempsEtape > INSTANT_PHARES ? .7 : 0) : e === 'replay' ? .5 : e === 'resultats' ? .16 : 1,
     });
+    this.onImage();
+  }
+
+  /** Course terminée : elle rejoint les statistiques, et le défi du jour s'il y en a un. */
+  private enregistrer() {
+    const d = this.epreuve?.defi, p = this.piste;
+    this.historique.ajouter(this.releve.conclure(this.course, p.definition.cle, this.choix.voiture, p.longueur, d?.jour));
+    const v = d && valeur(d, this.course, this.releve);
+    if (d && v !== null && v !== undefined) this.defis.proposer(d, v);
   }
 
   /** Ce qui dépend du temps passé dans l'étape : lumières, compte à rebours, enchaînements. */

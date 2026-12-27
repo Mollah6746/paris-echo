@@ -58,6 +58,12 @@ export class ModePhoto {
     groupe('photo-cadres', Object.keys(P.cadres), (i) => { this.cadre = Object.values(P.cadres)[i]; });
     el('photo-prendre').addEventListener('click', () => this.prendre());
     el('photo-fermer').addEventListener('click', () => this.fermer());
+    el('photo-cacher').addEventListener('click', () => this.cacherPanneau());
+    // Au doigt, un simple appui fait revenir les réglages
+    let bouge = 0;
+    el('photo').addEventListener('pointerdown', () => { bouge = 0; });
+    el('photo').addEventListener('pointermove', (e) => { bouge += Math.abs(e.movementX) + Math.abs(e.movementY); });
+    el('photo').addEventListener('pointerup', (e) => { if (e.pointerType === 'touch' && bouge < 8 && document.body.classList.contains('sans-panneau')) this.cacherPanneau(); });
     gestes(el('photo'), () => this.actif, (dx, dy, decaler) => {
       if (decaler) {
         // Le décalage suit le doigt, dans le plan de l'image
@@ -91,7 +97,8 @@ export class ModePhoto {
     document.body.classList.remove('sans-panneau');
     el('photo').hidden = false;
     el('photo-etat').textContent = '';
-    el('photo-prendre').focus();
+    el('photo-panneau').scrollTop = 0;
+    if (!document.body.classList.contains('tactile')) el('photo-prendre').focus();
   }
 
   fermer() {

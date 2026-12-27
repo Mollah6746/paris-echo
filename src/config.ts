@@ -231,6 +231,25 @@ export const CONFIG = {
   },
   cleGarage: 'paris-echo:garage',
 
+  /** `driftMin` : durée (s) à partir de laquelle un drift est compté. */
+  statistiques: { cle: 'paris-echo:courses', coursesGardees: 200, driftMin: 0.5 },
+  partage: { cleNom: 'paris-echo:nom', nomMax: 16 },
+  /** Défi du jour : trois paliers (bronze, argent, or), par clé de circuit quand ils en dépendent. */
+  defi: {
+    cle: 'paris-echo:defi',
+    joursGardes: 400,
+    objectifs: {
+      temps: { titre: 'Course à finir en moins de', paliers: { 'Piste d’essai': [165, 150, 140], montmartre: [170, 153, 142], peripherique: [235, 214, 201] } },
+      tour: { titre: 'Un tour en moins de', paliers: { 'Piste d’essai': [31, 28.6, 27.4], montmartre: [31.5, 29.2, 27.8], peripherique: [44, 40.5, 38.5] } },
+      frolements: { titre: 'Frôlements à réussir', paliers: [3, 6, 10] },
+      serie: { titre: 'Frôlements à enchaîner', paliers: [2, 3, 4] },
+      drift: { titre: 'Temps à passer en drift', paliers: { 'Piste d’essai': [40, 55, 70], montmartre: [55, 72, 90], peripherique: [16, 24, 34] } },
+    },
+  },
+
+  /** Commandes au doigt : course du pouce gauche (px) pour braquer à fond, zone morte, et douceur au centre (1 = linéaire). */
+  tactile: { course: 62, zoneMorte: 0.08, douceur: 1.35 },
+
   ambiance: {
     densiteBrume: 0.0052,
     espacementLampadaires: 26,
@@ -239,13 +258,14 @@ export const CONFIG = {
     pluie: 0.9,
   },
 
+  /** densiteTelephone : pixels calculés par point sur un petit écran tactile, où un point est bien plus fin. */
   /** echelleMin : plancher de définition ; en dessous, on perd des images plutôt que de la netteté. */
   qualites: {
     /** Pour un PC sur batterie : au plus 40 % du coût de la qualité moyenne (node outils/eco.mjs). Néons, route brillante et échos intacts. */
-    eco: { densitePixelsMax: 0.56, anticrenelage: 0, echelleMin: 0.8, flou: false, refletVoiture: false, pluie: 180, portee: 0.6, detail: 0.35, lampes: 2 },
-    basse: { densitePixelsMax: 0.85, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55, lampes: 5 },
-    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1, lampes: 5 },
-    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6, lampes: 5 },
+    eco: { densitePixelsMax: 0.56, densiteTelephone: 1, anticrenelage: 0, echelleMin: 0.8, flou: false, refletVoiture: false, pluie: 180, portee: 0.6, detail: 0.35, lampes: 2 },
+    basse: { densitePixelsMax: 0.85, densiteTelephone: 1.35, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55, lampes: 5 },
+    moyenne: { densitePixelsMax: 1, densiteTelephone: 1.7, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1, lampes: 5 },
+    haute: { densitePixelsMax: 1.5, densiteTelephone: 2.2, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6, lampes: 5 },
   },
 
   photo: {

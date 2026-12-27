@@ -1,5 +1,6 @@
 import { Quaternion, Vector3, type Object3D, type PerspectiveCamera } from 'three';
 import { CONFIG } from '../config';
+import { CONFORT } from '../coeur/confort';
 import { borner, lisser, melanger } from '../coeur/maths';
 import type { Pose } from '../course/trace';
 import { SOL } from '../monde/commun';
@@ -23,6 +24,7 @@ export const INSTANT_NEONS = 1.1;
 /** Allumage électrique : deux éclats, un éclair, puis la lumière stable. */
 export function allumage(t: number) {
   if (t < 0) return 0;
+  if (CONFORT.calme) return borner(t / .7, 0, 1);
   if (t < .30) return (t < .05 || (t > .13 && t < .19)) ? .55 : .06;
   return 1 + 1.1 * Math.exp(-(t - .30) * 5);
 }
@@ -59,9 +61,11 @@ export class Cinema {
   accueil(auto: Object3D, t: number) {
     // La voiture se tient en haut de l'image : le titre et les cartes occupent le bas.
     const lieu = this.piste.definition.accueil, p = auto.position;
-    const a = lieu ? Math.PI + Math.atan2(lieu.vers[0] - p.x, lieu.vers[1] - p.z) - auto.rotation.y + .10 + Math.sin(t * .13) * .13 : 2.5 + Math.sin(t * .13) * .75, c = this.camera, bas = c.aspect > 1.2 ? (lieu ? .20 : .24) : .1;
+    const a = lieu ? Math.PI + Math.atan2(lieu.vers[0] - p.x, lieu.vers[1] - p.z) - auto.rotation.y + .10 + Math.sin(t * .13) * .13 : 2.5 + Math.sin(t * .13) * .75, c = this.camera, couche = c.aspect > 1.2 && innerHeight <= 520, bas = couche ? .46 : c.aspect > 1.2 ? (lieu ? .20 : .24) : .1;
     this.poser(auto, [Math.sin(a) * 6.9, .66 + .1 * Math.sin(t * .21), Math.cos(a) * 6.9], [0, .78, 0], lieu ? 53 : 46);
     c.projectionMatrix.elements[9] -= bas;
+    // Téléphone couché : le titre occupe la gauche, la voiture se montre au-dessus des cartes
+    if (couche) c.projectionMatrix.elements[8] -= .47;
     c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
   }
 

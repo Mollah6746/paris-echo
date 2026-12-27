@@ -1,7 +1,9 @@
-import { AdditiveBlending, DepthTexture, RGBFormat, UnsignedInt101111Type, LinearFilter, NoBlending, NoToneMapping, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget, WebGLRenderer, type Object3D, type PerspectiveCamera, type Scene } from 'three';
+import { AdditiveBlending, DepthTexture, HalfFloatType, RGBAFormat, RGBFormat, UnsignedInt101111Type, LinearFilter, NoBlending, NoToneMapping, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget, WebGLRenderer, type Object3D, type PerspectiveCamera, type Scene } from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CONFIG, type Qualite } from '../config';
+import { CONFORT } from '../coeur/confort';
 import { borner } from '../coeur/maths';
+import { telephone } from '../interface/tactile';
 
 const SOMMET = 'varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 
@@ -148,7 +150,7 @@ const finale = () => new ShaderMaterial({
 });
 
 /** Couleurs HDR sur 32 bits au lieu de 64 : moitié moins de mémoire à déplacer, sans différence visible. */
-const HDR = { format: RGBFormat, type: UnsignedInt101111Type } as const;
+const COMPACT = { format: RGBFormat, type: UnsignedInt101111Type } as const, LARGE = { format: RGBAFormat, type: HalfFloatType } as const;
 const NIVEAUX = 5;
 
 export class Rendu {
@@ -170,6 +172,7 @@ export class Rendu {
   adaptatif = true;
   /** Durée moyenne d'une image côté GPU, en millisecondes (0 si le navigateur ne la fournit pas). */
   tempsGpu = 0;
+  private readonly format: typeof COMPACT | typeof LARGE;
   private readonly cible: WebGLRenderTarget;
   private readonly halos: WebGLRenderTarget[] = [];
   private readonly reduire = new FullScreenQuad(reduction());
@@ -188,12 +191,20 @@ export class Rendu {
     this.gl.autoClear = false;
     this.gl.info.autoReset = false;
     conteneur.prepend(this.gl.domElement);
+    // Certains téléphones ne savent pas dessiner dans ce format compact : on prend alors le format courant, deux fois plus lourd
+    const HDR = this.gl.getContext().getExtension('EXT_color_buffer_float') ? COMPACT : LARGE;
+    this.format = HDR;
     this.cible = new WebGLRenderTarget(1, 1, { ...HDR, samples: this.qualite.anticrenelage });
     for (let i = 0; i < NIVEAUX; i++) this.halos.push(new WebGLRenderTarget(1, 1, { ...HDR, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter }));
     this.chrono = this.gl.getContext().getExtension('EXT_disjoint_timer_query_webgl2');
   }
 
-  redimensionner(l: number, h: number, d: number = Math.min(devicePixelRatio, this.qualite.densitePixelsMax)) {
+  /** Pixels calculés par point de l'écran. */
+  get densite() { return Math.min(devicePixelRatio, telephone() ? this.qualite.densiteTelephone : this.qualite.densitePixelsMax); }
+  /** Sur un petit écran, une goutte doit rester plus large qu'un pixel calculé. */
+  get finessePluie() { return Math.max(1, .95 / (telephone() ? Math.min(innerWidth, innerHeight) * this.densite / 1080 : this.qualite.densitePixelsMax)); }
+
+  redimensionner(l: number, h: number, d: number = this.densite) {
     this.gl.setPixelRatio(d);
     this.gl.setSize(l, h);
     const L = Math.round(l * d), H = Math.round(h * d);
@@ -232,7 +243,7 @@ export class Rendu {
     this.cible.depthTexture = p ? new DepthTexture(1, 1) : null;
     if (p) {
       this.flouter ??= new FullScreenQuad(profondeur());
-      this.cibleFloue ??= new WebGLRenderTarget(1, 1, { ...HDR, depthBuffer: false });
+      this.cibleFloue ??= new WebGLRenderTarget(1, 1, { ...this.format, depthBuffer: false });
     } else { this.cibleFloue?.dispose(); this.cibleFloue = null; }
     this.changerQualite(p ? 'haute' : retour);
   }
@@ -277,7 +288,7 @@ export class Rendu {
     this.echelle = borner(this.echelle + pas, min, 1);
   }
 
-  declencherOnde(force = 1) { this.onde = 0.03; this.forceOnde = force; }
+  declencherOnde(force = 1) { if (CONFORT.calme) return; this.onde = 0.03; this.forceOnde = force; }
   private forceOnde = 1;
   avancer(dt: number) { this.onde = Math.min(1, this.onde + dt * 1.9); }
 
@@ -331,7 +342,7 @@ export class Rendu {
     u.zone.value = s;
     u.forceOnde.value = this.forceOnde;
     u.onde.value = this.onde < 1 ? this.onde : 0;
-    u.flou.value = this.photo ? this.photo.file * CONFIG.rendu.flouVitesse * 2 : this.qualite.flou ? vitesse * CONFIG.rendu.flouVitesse : 0;
+    u.flou.value = this.photo ? this.photo.file * CONFIG.rendu.flouVitesse * 2 : this.qualite.flou && !CONFORT.calme ? vitesse * CONFIG.rendu.flouVitesse : 0;
     u.lisse.value = this.qualite.anticrenelage ? 0 : 1;
     u.temps.value = (u.temps.value + dt * 60) % 997;
     g.setRenderTarget(null);

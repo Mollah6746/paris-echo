@@ -4,6 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#060b1f" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Paris Écho</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060b1f'/%3E%3Cpath d='M7 22l5-12h4l-5 12z' fill='%2319e3ff'/%3E%3Cpath d='M16 22l5-12h4l-5 12z' fill='%23ff2a9d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/interface/style.css" />
@@ -15,6 +18,7 @@
         <p class="tour">Tour <strong id="tour">1/5</strong></p>
         <p class="chrono"><strong id="chrono">0,00</strong> <span id="ecart"></span></p>
         <p class="meilleur">Meilleur tour <strong id="meilleur">–</strong></p>
+        <p id="objectif"></p>
       </div>
       <canvas id="carte" width="400" height="400" aria-label="Mini-carte"></canvas>
       <div id="message"><strong id="message-titre"></strong><span id="message-texte"></span></div>
@@ -30,21 +34,42 @@
       </div>
       <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>M</kbd> son <kbd>Échap</kbd> pause</p>
     </div>
+    <div id="tactile">
+      <div id="volant" aria-hidden="true"><i></i></div>
+      <button type="button" tabindex="-1" data-action="frein">Frein</button>
+      <button type="button" tabindex="-1" data-action="drift">Drift</button>
+      <button type="button" tabindex="-1" data-action="nitro" id="nitro-doigt"><span>Nitro</span></button>
+      <button type="button" id="bouton-pause" aria-label="Pause"></button>
+    </div>
     <p id="ips" hidden></p>
     <div id="lueur"></div>
     <div id="voile"></div>
     <section id="titre">
       <h1><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><span>Paris Écho</span></h1>
       <p>Cinq tours. Chaque tour bouclé revient courir contre vous.</p>
-      <button id="courir" type="button">Courir</button><button id="ouvrir-garage" class="second" type="button">Garage</button>
+      <button id="courir" type="button">Courir</button><button id="ouvrir-garage" class="second" type="button">Garage</button><button id="ouvrir-stats" class="second" type="button">Statistiques</button>
     </section>
-    <div id="circuits" role="group" aria-label="Choix du circuit"></div>
-    <p id="passer"><span class="replay">Replay du dernier tour</span> <span class="photo"><kbd>P</kbd> Photo</span> <span>Une touche pour passer</span></p>
+    <div id="choix">
+      <button id="jour" type="button">
+        <span class="etiquette">Défi du jour</span>
+        <strong id="jour-titre"></strong>
+        <span id="jour-objectif"></span>
+        <span id="jour-medailles" class="medailles"></span>
+        <span id="jour-etat"></span>
+      </button>
+      <div id="invitation" hidden>
+        <strong id="invitation-titre"></strong>
+        <p id="invitation-texte"></p>
+        <button id="relever" type="button">Relever</button><button id="ignorer" class="discret" type="button">Plus tard</button>
+      </div>
+      <div id="circuits" role="group" aria-label="Choix du circuit"></div>
+    </div>
+    <p id="passer"><span class="replay">Replay du dernier tour</span> <span class="photo"><kbd>P</kbd> Photo</span> <span class="au-clavier">Une touche pour passer</span><span class="au-doigt">Touchez pour passer</span></p>
     <p id="muet" hidden>Son coupé <kbd>M</kbd></p>
     <div id="pause" hidden>
       <div>
         <h1>Pause</h1>
-        <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button><button id="photo-pause" class="second" type="button">Photo</button>
+        <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button><button id="photo-pause" class="second" type="button">Photo</button><button id="replacer" class="second au-doigt" type="button">Replacer la voiture</button>
         <div class="volumes">
           <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
           <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
@@ -53,6 +78,7 @@
           <span>Qualité</span><button type="button" data-qualite="auto">Auto</button><button type="button" data-qualite="eco">Éco</button><button type="button" data-qualite="basse">Basse</button><button type="button" data-qualite="moyenne">Moyenne</button><button type="button" data-qualite="haute">Haute</button>
           <p id="qualite-aide"></p>
         </div>
+        <label class="case"><input id="calme" type="checkbox" /> Réduire les flashs, les tremblements et le flou</label>
         <button id="couper" class="discret" type="button">Couper le son (M)</button>
       </div>
     </div>
@@ -61,13 +87,16 @@
         <p class="titre">Course terminée</p>
         <h1 id="fin-total"></h1>
         <p id="fin-ecart"></p>
+        <div id="fin-epreuve" hidden></div>
         <ol id="fin-tours"></ol>
         <dl>
           <div><dt>Frôlements</dt><dd id="fin-frolements"></dd></div>
           <div><dt>Meilleure série</dt><dd id="fin-serie"></dd></div>
           <div><dt>Collisions</dt><dd id="fin-chocs"></dd></div>
+          <div><dt>Vitesse max</dt><dd id="fin-vitesse"></dd></div>
+          <div><dt>Drift</dt><dd id="fin-drift"></dd></div>
         </dl>
-        <button id="rejouer" type="button">Rejouer</button><button id="menu" class="second" type="button">Changer de circuit</button><button id="photo-fin" class="second" type="button">Photo</button>
+        <div class="boutons"><button id="rejouer" type="button">Rejouer</button><button id="menu" class="second" type="button">Changer de circuit</button><button id="partager" class="second" type="button">Partager</button><button id="photo-fin" class="second" type="button">Photo</button></div>
       </div>
     </section>
     <section id="garage" aria-label="Garage">
@@ -93,9 +122,24 @@
         <label class="case"><input id="photo-signature" type="checkbox" checked /> Signer « Paris Écho »</label>
         <button id="photo-prendre" type="button">Enregistrer la photo</button><button id="photo-fermer" class="second" type="button">Retour</button>
         <p id="photo-etat" role="status"></p>
-        <p class="astuces">Glissez pour tourner, molette pour approcher, Maj et glisser pour décaler, <kbd>H</kbd> pour cacher ce panneau.</p>
+        <button id="photo-cacher" class="discret au-doigt" type="button">Cacher les réglages</button>
+        <p class="astuces"><span class="au-clavier">Glissez pour tourner, molette pour approcher, Maj et glisser pour décaler, <kbd>H</kbd> pour cacher ce panneau.</span><span class="au-doigt">Glissez pour tourner, pincez pour approcher, glissez à deux doigts pour décaler.</span></p>
       </section>
     </div>
+    <dialog id="partage" aria-labelledby="partage-nom-titre">
+      <h1 id="partage-nom-titre">Partager ce temps</h1>
+      <p id="partage-texte"></p>
+      <label for="partage-nom">Votre nom, si vous voulez</label><input id="partage-nom" type="text" autocomplete="off" />
+      <label for="partage-lien">Lien</label><input id="partage-lien" type="text" readonly />
+      <p id="partage-local">Pour l’instant, ce lien ne s’ouvre que sur votre réseau : le jeu n’est pas encore en ligne.</p>
+      <div class="actions"><button id="partage-copier" type="button">Copier le lien</button><button id="partage-envoyer" class="second" type="button">Envoyer</button><button id="partage-fermer" class="discret" type="button">Fermer</button></div>
+      <p id="partage-etat" role="status"></p>
+    </dialog>
+    <dialog id="statistiques" aria-labelledby="stats-titre">
+      <header><h1 id="stats-titre">Statistiques</h1><button id="stats-export" class="second" type="button">Exporter en CSV</button><button id="stats-fermer" type="button">Fermer</button></header>
+      <p id="stats-vide">Aucune course terminée pour l’instant. Bouclez cinq tours, vos temps s’afficheront ici.</p>
+      <div id="stats-contenu"><dl id="stats-totaux"></dl><h2>Vos courses</h2><div id="stats-courses"></div></div>
+    </dialog>
     <p id="erreur" hidden></p>
   </main>
   <script type="module" src="/src/main.ts"></script>

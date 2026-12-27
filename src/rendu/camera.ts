@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { CONFIG } from '../config';
+import { CONFORT } from '../coeur/confort';
 import { amortir, angle, borner } from '../coeur/maths';
 import { SOL } from '../monde/commun';
 import type { Vehicule } from '../conduite/vehicule';
@@ -17,8 +18,6 @@ export class CameraPoursuite {
   /** Réglages du circuit : champ et hauteur ajoutés. */
   ajout: { champ: number; hauteur: number } = { champ: 0, hauteur: 0 };
   private readonly cible = new Vector3();
-  /** Respecte le réglage système « réduire les animations ». */
-  private readonly calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   replacer(v: Vehicule) { this.cap = v.cap; this.decalage = this.roulis = this.secousse = 0; this.distance = CONFIG.camera.distance; }
 
@@ -30,9 +29,9 @@ export class CameraPoursuite {
 
     this.cap += angle(v.trajectoire + v.glisse * C.pivotDrift - this.cap) * (1 - Math.exp(-C.suiviRotation * dt));
     this.distance = amortir(this.distance, C.distance + C.distanceVitesse * f + C.distanceNitro * nitro, nitro ? 7 : 3.5, dt);
-    this.champ = amortir(this.champ, C.champ + (C.champVitesse + this.ajout.champ) * f * f + C.champNitro * nitro, nitro ? 8 : 3.5, dt);
+    this.champ = amortir(this.champ, C.champ + (C.champVitesse + this.ajout.champ) * f * f + C.champNitro * nitro * (CONFORT.calme ? .4 : 1), nitro ? 8 : 3.5, dt);
     this.decalage = amortir(this.decalage, v.glisse * C.decalageDrift, 4.5, dt);
-    this.roulis = amortir(this.roulis, -borner(v.glisse / CONFIG.conduite.drift.angleBraque, -1, 1) * C.roulisDrift, 4, dt);
+    this.roulis = amortir(this.roulis, -borner(v.glisse / CONFIG.conduite.drift.angleBraque, -1, 1) * (CONFORT.calme ? 0 : C.roulisDrift), 4, dt);
     this.secousse = Math.max(amortir(this.secousse, 0, 7, dt), choc > 2 ? Math.min(choc / 20, 1) : 0);
 
     const sin = Math.sin(this.cap), cos = Math.cos(this.cap);
@@ -40,7 +39,7 @@ export class CameraPoursuite {
     cam.position.set(x - sin * this.distance + cos * this.decalage * .35, C.hauteur + (C.hauteurVitesse + this.ajout.hauteur) * f, z - cos * this.distance - sin * this.decalage * .35);
     this.cible.set(x + sin * C.viseeAvant + cos * this.decalage, C.viseeHauteur, z + cos * C.viseeAvant - sin * this.decalage);
 
-    if (!this.calme) {
+    if (!CONFORT.calme) {
       const a = C.vibration * borner((f - .72) / .3, 0, 1) * (1 + nitro) + C.vibrationChoc * this.secousse;
       const t = this.temps;
       cam.position.x += (Math.sin(t * 61) + Math.sin(t * 37.3)) * a * .5;

@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { CONFIG } from '../config';
 import { allumage } from '../cinema/cinema';
+import { CONFORT } from '../coeur/confort';
 import { amortir, borner } from '../coeur/maths';
 import { COMMANDES_NEUTRES, type Vehicule } from '../conduite/vehicule';
 import type { Voiture } from '../voiture/voiture';
@@ -240,7 +241,6 @@ export class Garage {
   private depuisGeste = 9;
   /** Temps écoulé depuis l'arrivée de la voiture : allumage, puis lumière stable. */
   private t = 0;
-  private readonly calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Voiture à l'arrêt, roues un peu braquées. */
   private readonly arret = { ...COMMANDES_NEUTRES, vitesse: 0, direction: .75, glisse: 0, drift: 0, choc: 0, coteMur: 0, relance: 0, accelLaterale: 0, accelLongitudinale: 0, frein: 0, nitroActive: false } as unknown as Vehicule;
 
@@ -355,12 +355,12 @@ export class Garage {
     this.t += dt;
     this.depuisGeste += dt;
     this.elan = amortir(this.elan, 0, 4, dt);
-    const seul = this.calme ? 0 : .14 * borner((this.depuisGeste - 2.5) / 2, 0, 1);
+    const seul = CONFORT.calme ? 0 : .14 * borner((this.depuisGeste - 2.5) / 2, 0, 1);
     this.lacet += (this.elan + seul) * dt;
     const g = v.groupe;
     g.rotation.set(0, this.lacet, 0);
-    // Une lumière instable et brève à l'arrivée, sans flash si l'on préfère le calme
-    const a = this.calme ? 1 : allumage(this.t - .12);
+    // Une lumière instable et brève à l'arrivée
+    const a = allumage(this.t - .12);
     v.neons = a;
     v.phares = .34 * a;
     v.mettreAJour(this.arret, dt);

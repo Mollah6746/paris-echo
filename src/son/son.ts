@@ -56,7 +56,7 @@ export class Son {
 
   /** Les navigateurs n'autorisent le son qu'après une touche ou un clic. */
   demarrer() {
-    if (this.c) { if (!this.silence && this.c.state === 'suspended') void this.c.resume(); return; }
+    if (this.c) { if (!this.silence && this.c.state !== 'running') void this.c.resume(); return; }
     let c: AudioContext;
     try { c = new AudioContext({ latencyHint: 'interactive' }); } catch { return; }
     this.c = c;
