@@ -36,15 +36,15 @@
     <section id="titre">
       <h1><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><span>Paris Écho</span></h1>
       <p>Cinq tours. Chaque tour bouclé revient courir contre vous.</p>
-      <button id="courir" type="button">Courir</button>
+      <button id="courir" type="button">Courir</button><button id="ouvrir-garage" class="second" type="button">Garage</button>
     </section>
     <div id="circuits" role="group" aria-label="Choix du circuit"></div>
-    <p id="passer"><span class="replay">Replay du dernier tour</span> <span>Une touche pour passer</span></p>
+    <p id="passer"><span class="replay">Replay du dernier tour</span> <span class="photo"><kbd>P</kbd> Photo</span> <span>Une touche pour passer</span></p>
     <p id="muet" hidden>Son coupé <kbd>M</kbd></p>
     <div id="pause" hidden>
       <div>
         <h1>Pause</h1>
-        <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button>
+        <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button><button id="photo-pause" class="second" type="button">Photo</button>
         <div class="volumes">
           <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
           <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
@@ -67,9 +67,35 @@
           <div><dt>Meilleure série</dt><dd id="fin-serie"></dd></div>
           <div><dt>Collisions</dt><dd id="fin-chocs"></dd></div>
         </dl>
-        <button id="rejouer" type="button">Rejouer</button><button id="menu" class="second" type="button">Changer de circuit</button>
+        <button id="rejouer" type="button">Rejouer</button><button id="menu" class="second" type="button">Changer de circuit</button><button id="photo-fin" class="second" type="button">Photo</button>
       </div>
     </section>
+    <section id="garage" aria-label="Garage">
+      <div id="modeles" role="group" aria-label="Voiture"></div>
+      <h1 id="garage-nom" aria-live="polite"></h1>
+      <p id="garage-resume"></p>
+      <dl id="garage-notes"></dl>
+      <fieldset><legend>Peinture <span id="peinture-nom"></span></legend><div id="peintures" class="pastilles"></div></fieldset>
+      <fieldset><legend>Finition</legend><div id="finitions" class="choix"></div></fieldset>
+      <fieldset><legend>Néons <span id="neon-nom"></span></legend><div id="neons" class="pastilles"></div></fieldset>
+      <button id="fermer-garage" type="button">Terminé</button>
+    </section>
+    <p id="garage-aide">Glissez pour tourner la voiture, molette pour approcher</p>
+    <div id="photo" hidden>
+      <div id="photo-cadre" aria-hidden="true"></div>
+      <div id="photo-surface"></div>
+      <section id="photo-panneau" aria-label="Mode photo">
+        <h1>Photo</h1>
+        <fieldset><legend>Angle</legend><div id="photo-angles" class="choix"></div></fieldset>
+        <div class="reglages" id="photo-reglages"></div>
+        <fieldset><legend>Couleurs</legend><div id="photo-filtres" class="choix"></div></fieldset>
+        <fieldset><legend>Format</legend><div id="photo-cadres" class="choix"></div></fieldset>
+        <label class="case"><input id="photo-signature" type="checkbox" checked /> Signer « Paris Écho »</label>
+        <button id="photo-prendre" type="button">Enregistrer la photo</button><button id="photo-fermer" class="second" type="button">Retour</button>
+        <p id="photo-etat" role="status"></p>
+        <p class="astuces">Glissez pour tourner, molette pour approcher, Maj et glisser pour décaler, <kbd>H</kbd> pour cacher ce panneau.</p>
+      </section>
+    </div>
     <p id="erreur" hidden></p>
   </main>
   <script type="module" src="/src/main.ts"></script>

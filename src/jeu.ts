@@ -1,5 +1,5 @@
-import { Color, FogExp2, HemisphereLight, MeshStandardMaterial, Scene, type Mesh, type Object3D } from 'three';
-import { CONFIG, type Qualite } from './config';
+import { Color, FogExp2, Group, HemisphereLight, Scene, type Object3D } from 'three';
+import { CONFIG, type CleVoiture, type Qualite } from './config';
 import { amortir, angle, borner } from './coeur/maths';
 import { PiloteDemo } from './conduite/pilote';
 import { COMMANDES_NEUTRES, Vehicule, type Commandes } from './conduite/vehicule';
@@ -15,6 +15,7 @@ import { Affichage } from './interface/affichage';
 import { Tableau } from './interface/tableau';
 import { creerCiel, creerReflets } from './monde/ciel';
 import { COMMUN, SOL, poser } from './monde/commun';
+import { Garage } from './monde/garage';
 import { Decor } from './monde/decor';
 import { DETAIL } from './monde/semis';
 import { CIRCUITS, Piste, SEINE, type DefinitionPiste } from './monde/piste';
@@ -22,13 +23,16 @@ import { CameraPoursuite } from './rendu/camera';
 import { Rendu } from './rendu/rendu';
 import { Son } from './son/son';
 import { Echos } from './voiture/echos';
-import { Voiture } from './voiture/voiture';
+import type { ReglagesPhoto } from './rendu/rendu';
+import { CLES, type Choix } from './voiture/choix';
+import { modele } from './voiture/modeles';
+import { Voiture, type Tenue } from './voiture/voiture';
 
 /** La pluie tombe droit devant une caméra posée. */
 const IMMOBILE = { vitesse: 0, trajectoire: 0 };
 
 /** Étapes du jeu, dans l'ordre. « resultats » : l'écran de fin, devant le replay qui tourne en boucle. */
-export type Etape = 'titre' | 'intro' | 'decompte' | 'course' | 'arrivee' | 'replay' | 'resultats';
+export type Etape = 'titre' | 'garage' | 'intro' | 'decompte' | 'course' | 'arrivee' | 'replay' | 'resultats';
 
 export class Jeu {
   readonly son = new Son();
@@ -47,7 +51,13 @@ export class Jeu {
   private eclat = 0;
   piste!: Piste;
   vehicule!: Vehicule;
-  readonly voiture = new Voiture();
+  voiture!: Voiture;
+  private readonly voitures = new Map<CleVoiture, Voiture>();
+  private readonly neon = new Color();
+  private garage: Garage | null = null;
+  /** Vrai si la voiture a changé depuis la dernière mise en place du circuit. */
+  private voitureChangee = false;
+  private readonly ciel: Group;
   records!: Records;
   course!: Course;
   demo!: PiloteDemo;
@@ -66,7 +76,7 @@ export class Jeu {
   cameraAuto = true;
   automatique = false;
   commandes: () => Commandes = () => COMMANDES_NEUTRES;
-  private readonly effets = new Effets(CONFIG.voiture.neon);
+  private readonly effets = new Effets(0xffffff);
   private decor!: Decor;
   private readonly pluie: Pluie;
   private nitroAvant = false;
@@ -75,7 +85,7 @@ export class Jeu {
   private avant = { x: 0, z: 0, cap: 0 };
 
   /** `demonstration` : la voiture se conduit seule et les records ne sont pas gardés. */
-  constructor(conteneur: HTMLElement, public qualite: Qualite, circuit: DefinitionPiste = CIRCUITS[0], private readonly demonstration = false) {
+  constructor(conteneur: HTMLElement, public qualite: Qualite, readonly choix: Choix, circuit: DefinitionPiste = CIRCUITS[0], private readonly demonstration = false) {
     this.automatique = demonstration;
     this.cinema = new Cinema(this.vue.camera, undefined!);
     this.rendu = new Rendu(conteneur, this.scene, this.vue.camera, qualite);
@@ -84,18 +94,96 @@ export class Jeu {
     s.environment = creerReflets(this.rendu.gl);
     this.anisotropie = Math.min(8, this.rendu.gl.capabilities.getMaxAnisotropy());
     this.pluie = new Pluie(CONFIG.qualites.haute.pluie);
+    this.ciel = creerCiel(this.rendu.gl, this.anisotropie);
+    this.equiper();
     this.appliquerQualite();
-    this.voiture.groupe.rotation.order = 'YXZ';
-    this.voiture.groupe.add(this.air.maillage);
-    // three.js n'applique envMapIntensity que si la texture est posée sur le matériau lui-même.
-    this.voiture.groupe.traverse((o) => {
-      const m = (o as Mesh).material;
-      if (m instanceof MeshStandardMaterial) m.envMap = s.environment;
-    });
-    s.add(creerCiel(this.rendu.gl, this.anisotropie), new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.voiture.groupe, this.effets.groupe, this.pluie.maillage, this.echos.groupe);
+    s.add(this.ciel, new HemisphereLight(0x98a0cc, 0x2a2434, 1.0), this.voiture.groupe, this.effets.groupe, this.pluie.maillage, this.echos.groupe);
     this.redimensionner();
     addEventListener('resize', () => this.redimensionner());
     this.choisir(circuit);
+  }
+
+  /** Construit la voiture d'une clé une seule fois. */
+  private fabriquer(c: CleVoiture) {
+    let v = this.voitures.get(c);
+    if (!v) { this.voitures.set(c, v = new Voiture(modele(c))); v.peindre(this.choix.tenues[c]); }
+    return v;
+  }
+
+  /** Met la voiture choisie, dans sa tenue, à la place de la précédente. */
+  private equiper() {
+    const v = this.fabriquer(this.choix.voiture), neon = CONFIG.neons[this.choix.tenue.neon];
+    v.peindre(this.choix.tenue);
+    this.neon.setHex(neon.couleur);
+    this.effets.neon = neon.couleur;
+    document.documentElement.style.setProperty('--neon', `#${neon.texte.toString(16).padStart(6, '0')}`);
+    if (v === this.voiture) return;
+    this.voiture?.groupe.removeFromParent();
+    this.voiture = v;
+    v.groupe.add(this.air.maillage);
+    this.voitureChangee = true;
+    if (this.etape === 'garage') this.garage!.accueillir(v); else this.poserEnVille();
+  }
+
+  /** Rend à la voiture les reflets de la ville. */
+  private poserEnVille() {
+    this.voiture.environner(this.scene.environment);
+    this.voiture.refletVisible = this.rendu.qualite.refletVoiture;
+    this.voiture.faisceauVisible = true;
+    this.scene.add(this.voiture.groupe);
+    this.echos.prendreForme(this.voiture.modele);
+  }
+
+  /** Choix fait au garage : appliqué et gardé aussitôt. */
+  personnaliser(voiture: CleVoiture, tenue: Partial<Tenue> = {}) {
+    this.choix.prendre(voiture);
+    this.choix.habiller(voiture, tenue);
+    this.choix.ecrire();
+    this.equiper();
+  }
+
+  entrerGarage() {
+    this.garage ??= new Garage(this.rendu.gl, this.ciel);
+    this.garage.leger = this.rendu.qualite.lampes < 3;
+    this.rendu.scene = this.garage.scene;
+    this.air.maillage.visible = false;
+    this.passerA('garage');
+    this.garage.entrer(this.voiture);
+    // Les autres voitures se préparent pendant qu'on regarde la première
+    for (const [i, c] of CLES.filter((x) => !this.voitures.has(x)).entries()) setTimeout(() => {
+      const v = this.fabriquer(c);
+      v.environner(this.garage!.reflets);
+      v.faisceauVisible = v.refletVisible = false;
+      // Puis une image de rodage, minuscule et cachée dans la voiture exposée : la carte graphique reçoit les géométries
+      void this.rendu.preparer(v.groupe, this.garage!.scene).then(() => { if (this.etape === 'garage' && this.voiture !== v) this.garage!.roder(v); });
+    }, 700 + i * 500);
+  }
+
+  sortirGarage() {
+    this.rendu.scene = this.scene;
+    this.scene.add(this.ciel);
+    this.poserEnVille();
+    this.vehicule = new Vehicule(this.piste, this.choix.profil);
+    if (this.voitureChangee) this.prechauffer(); else this.recommencer();
+    this.passerA('titre');
+    this.affichage.voiler();
+  }
+
+  tournerGarage(dx: number, dy: number) { this.garage?.tourner(dx, dy); }
+  zoomerGarage(k: number) { this.garage?.zoomer(k); }
+
+  /** Mode photo : le temps s'arrête, la caméra est libre. */
+  ouvrirPhoto(r: ReglagesPhoto) {
+    this.cameraAuto = false;
+    this.echos.entiers = true;
+    this.rendu.modePhoto(r, this.qualite);
+    this.appliquerQualite();
+  }
+  fermerPhoto() {
+    this.cameraAuto = true;
+    this.echos.entiers = false;
+    this.rendu.modePhoto(null, this.qualite);
+    this.appliquerQualite();
   }
 
   /** Installe un circuit : le décor est construit au premier choix, puis gardé. */
@@ -108,7 +196,7 @@ export class Jeu {
     this.scene.add(decor.groupe);
     decor.activer();
     this.piste = this.cinema.piste = decor.piste;
-    this.vehicule = new Vehicule(this.piste);
+    this.vehicule = new Vehicule(this.piste, this.choix.profil);
     this.vue.ajout = d.rapide ? CONFIG.camera.rapide : { champ: 0, hauteur: 0 };
     this.records = new Records(d.cle, !this.demonstration);
     this.course = new Course(this.piste, this.records);
@@ -127,6 +215,7 @@ export class Jeu {
    */
   private prechauffer() {
     const caches: Object3D[] = [];
+    this.voitureChangee = false;
     this.mettreAJour(1 / 60);
     this.scene.traverse((o) => { if (!o.visible) { caches.push(o); o.visible = true; } });
     this.echos.prechauffer();
@@ -146,6 +235,7 @@ export class Jeu {
     this.pluie.finesse = Math.max(1, .95 / q.densitePixelsMax);
     this.voiture.refletVisible = this.echos.refletVisible = q.refletVoiture;
     COMMUN.nbLampes.value = q.lampes;
+    if (this.garage) this.garage.leger = q.lampes < 3;
     DETAIL.portee = q.portee;
     DETAIL.loin = q.detail;
   }
@@ -176,7 +266,7 @@ export class Jeu {
       this.lancerReplay();
     }
     if (e === 'resultats') this.affichage.afficherFin(); else this.affichage.fermerFin();
-    if (e === 'intro' || e === 'replay' || (e === 'decompte' && avant === 'resultats')) this.affichage.voiler();
+    if (e === 'intro' || e === 'replay' || e === 'garage' || (e === 'decompte' && avant === 'resultats')) this.affichage.voiler();
   }
 
   private lancerReplay() {
@@ -223,6 +313,13 @@ export class Jeu {
   /** Avance la simulation à pas fixe, puis tout le visuel, interpolé entre deux pas. */
   mettreAJour(reel: number) {
     this.avancerEtape(reel);
+    if (this.etape === 'garage') {
+      this.garage!.mettreAJour(reel, this.voiture, this.neon, this.vue.camera);
+      COMMUN.temps.value = (COMMUN.temps.value + reel) % 3600;
+      this.rendu.avancer(reel);
+      this.son.mettreAJour(this.vehicule, { tunnel: 0, abrite: true, allure: 1, gaz: false, couches: 1, conduite: 0 });
+      return;
+    }
     // Ralentis (frôlements, arrivée, replay) : le chrono suit le temps du jeu, ils ne pénalisent donc pas.
     this.ralenti -= reel;
     const C = CONFIG.cinema, vise = this.etape === 'arrivee' ? C.ralentiArrivee : this.replay ? (this.replay.moment ? C.ralentiReplay : 1) : this.ralenti > 0 ? CONFIG.echos.frolement.ralenti : 1;
@@ -293,6 +390,7 @@ export class Jeu {
     this.echos.mettreAJour(this.course.echos, this.voiture.groupe.matrixWorld, reste, dt);
     this.effets.echos(this.course.echos, this.echos.poses, dt);
     this.air.mettreAJour(v.aspiration, simule ? v.vitesse : 0, this.course.aspire?.couleur ?? null, dt);
+    if (this.rendu.photo) this.air.maillage.visible = false;
     const o = COMMUN.onde.value;
     if (o.w > 0) { o.z += dt * 108; o.w = Math.max(0, 1 - o.z / 200); }
     this.effets.mettreAJour(v, this.voiture, dt, choc, mur);
@@ -355,7 +453,7 @@ export class Jeu {
     }
   }
 
-  dessiner(dt: number) { this.rendu.dessiner(dt, this.flou * (this.piste.definition.rapide ? CONFIG.camera.rapide.flou : 1) * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
+  dessiner(dt: number) { this.rendu.dessiner(dt, this.etape === 'garage' ? 0 : this.flou * (this.piste.definition.rapide ? CONFIG.camera.rapide.flou : 1) * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
 
   /** Avance de s secondes à 60 images/s sans dessiner (captures reproductibles). */
   avancer(s: number) { for (let i = 0; i < s * 60; i++) this.mettreAJour(1 / 60); }

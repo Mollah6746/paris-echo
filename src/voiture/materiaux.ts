@@ -1,6 +1,6 @@
 import { AdditiveBlending, Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector3, Vector4 } from 'three';
 import { COMMUN, GLSL_COMMUN, GLSL_SOMMET } from '../monde/commun';
-import { ROUES } from './surface';
+import type { Modele } from './modeles';
 
 /** Lampadaires les plus proches, dans le repère de la voiture (w = intensité), et position de la caméra. */
 export const LAMPES_CAISSE = { lampesCaisse: { value: [new Vector4(), new Vector4(), new Vector4()] }, cameraCaisse: { value: new Vector3() } };
@@ -9,23 +9,26 @@ export const LAMPES_CAISSE = { lampesCaisse: { value: [new Vector4(), new Vector
  * Lampadaires reflétés dans la peinture. Une source ponctuelle y dessinerait un rond : on la
  * traite comme un tube parallèle à la voiture, donc le reflet file le long des courbes.
  */
-function filer(m: MeshPhysicalMaterial, force: number) {
+function filer(m: MeshPhysicalMaterial, force: number, nacre = { value: new Vector4() }) {
   const avant = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     avant.call(m, s, r);
-    Object.assign(s.uniforms, LAMPES_CAISSE);
+    Object.assign(s.uniforms, LAMPES_CAISSE, { nacre });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPf, vNf;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPf = position; vNf = normal;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vPf, vNf; uniform vec4 lampesCaisse[3]; uniform vec3 cameraCaisse;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPf, vNf; uniform vec4 lampesCaisse[3], nacre; uniform vec3 cameraCaisse;')
+      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
+        // Nacre : la teinte vire sur les bords fuyants
+        diffuseColor.rgb = mix(diffuseColor.rgb, nacre.rgb, nacre.a * smoothstep(.12, .75, 1. - abs(dot(normal, normalize(vViewPosition)))) * min(metalnessFactor * 5., 1.));`)
       .replace('#include <emissivemap_fragment>', /* glsl */ `#include <emissivemap_fragment>
         vec3 nf = normalize(vNf);
         vec2 nt = normalize(nf.xy + 1e-4), vt = normalize(cameraCaisse.xy - vPf.xy + vec2(0., .8));
         for (int i = 0; i < 3; i++) {
           vec2 lt = normalize(lampesCaisse[i].xy - vPf.xy);
           float k = max(dot(nt, normalize(lt + vt)), 0.), dz = (vPf.z - lampesCaisse[i].z) / 3.2;
-          totalEmissiveRadiance += vec3(1., .42, .12) * (pow(k, 220.) * .55 + pow(k, 26.) * .045) * exp(-dz * dz) * lampesCaisse[i].w * (1. - nf.z * nf.z) * ${force.toFixed(2)};
+          totalEmissiveRadiance += vec3(1., .42, .12) * (pow(k, 220.) * .55 + pow(k, 26.) * .045) * exp(-dz * dz) * lampesCaisse[i].w * (1. - nf.z * nf.z) * mix(.3, 1., clearcoat) * ${force.toFixed(2)};
         }`);
   };
   // Clé distincte : sans elle, three.js réutiliserait le programme d'un matériau différent.
@@ -34,7 +37,8 @@ function filer(m: MeshPhysicalMaterial, force: number) {
 }
 
 /** Reflet de la voiture dans la chaussée : même géométrie, retournée, qui s'efface avec la profondeur. */
-export function materiauReflet(couleur: number, emis: number) {
+export function materiauReflet(couleur: number) {
+  const emis = 0;
   return new ShaderMaterial({
     transparent: true, side: DoubleSide,
     uniforms: { ...COMMUN, couleur: { value: new Color(couleur) }, emis: { value: emis } },
@@ -53,8 +57,12 @@ export function materiauReflet(couleur: number, emis: number) {
   });
 }
 
+const n = (x: number) => x.toFixed(4);
+const v2 = ([x, y]: readonly [number, number]) => `vec2(${n(x)}, ${n(y)})`;
+
 /** Arrondit les passages de roue au pixel près et dessine joints, prises d'air et bas de caisse. */
-function detailler(m: MeshPhysicalMaterial) {
+function detailler(m: MeshPhysicalMaterial, M: Modele) {
+  const R = M.forme.roues, D = M.detail, S = M.sorties, avant = v2([R.zAvant, R.rayonAvant]), arriere = v2([R.zArriere, R.rayonArriere]), ouie = R.zAvant - .02, k = D.prise[2];
   m.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vCaisse;')
@@ -71,42 +79,40 @@ function detailler(m: MeshPhysicalMaterial) {
       .replace('#include <clipping_planes_fragment>', /* glsl */ `#include <clipping_planes_fragment>
         vec2 cote = vCaisse.zy;
         if (abs(vCaisse.x) > .76) {
-          if (distance(cote, vec2(${ROUES.zAvant.toFixed(3)}, ${ROUES.rayonAvant.toFixed(3)})) < ${(ROUES.rayonAvant + 0.02).toFixed(3)}) discard;
-          if (distance(cote, vec2(${ROUES.zArriere.toFixed(3)}, ${ROUES.rayonArriere.toFixed(3)})) < ${(ROUES.rayonArriere + 0.022).toFixed(3)}) discard;
+          if (distance(cote, ${avant}) < ${n(R.rayonAvant + .02)}) discard;
+          ${D.carenee ? '' : `if (distance(cote, ${arriere}) < ${n(R.rayonArriere + .022)}) discard;`}
         }
-        // Bas de caisse échancré derrière la roue : le pneu arrière reste visible
-        if (abs(vCaisse.x) > .74 && vCaisse.z < -1.45 && vCaisse.y < .515) discard;
+        ${D.echancrure ? `// Bas de caisse échancré derrière la roue : le pneu arrière reste visible
+        if (abs(vCaisse.x) > .74 && vCaisse.z < ${n(R.zArriere - .11)} && vCaisse.y < ${n(D.echancrure)}) discard;` : ''}
         float sombre = 0., joint = 0.;
         // Bas de caisse en carbone
         sombre = 1. - interieur(vCaisse.y - .235 - .05 * smoothstep(.9, -.9, cote.x));
         if (abs(vCaisse.x) > .72) {
-          float d = seg(cote, vec2(.80, .27), vec2(.74, .60));
-          d = min(d, seg(cote, vec2(.74, .60), vec2(.62, .74)));
-          d = min(d, seg(cote, vec2(-.42, .30), vec2(-.52, .56)));
-          d = min(d, seg(cote, vec2(-.52, .56), vec2(-.44, .78)));
-          d = min(d, seg(cote, vec2(.80, .27), vec2(-.42, .30)));
+          float d = 9.;
+          ${D.joints.map(([p, q]) => `d = min(d, seg(cote, ${v2(p)}, ${v2(q)}));`).join('\n          ')}
+          ${D.carenee ? `// Trappe de la roue cachée
+          d = min(d, max(abs(distance(cote, ${arriere}) - ${n(R.rayonArriere + .06)}), .20 - cote.y));` : ''}
           joint = trait(d, .0045);
           // Prise d'air devant la roue arrière
-          vec2 q = cote - vec2(-.70, .54);
+          vec2 q = (cote - ${v2([D.prise[0], D.prise[1]])}) / ${n(k)};
           q.x += (q.y) * .55;
           float prise = min(min(.105 - q.x, q.x + .12), min(.125 - q.y - q.x * .2, q.y + .13));
           sombre = max(sombre, interieur(prise));
         } else if (vCaisse.y > .45) {
           float ax = abs(vCaisse.x);
-          float bord = mix(.40, .60, smoothstep(2., 1., cote.x));
-          joint = trait(abs(ax - bord), .004) * step(.9, cote.x) * step(cote.x, 1.93);
-          joint = max(joint, trait(abs(cote.x - 1.93 + ax * ax * .5), .004) * step(ax, bord));
-          // Ouïes de capot
-          vec2 o = vec2(ax - .27 - (cote.x - 1.35) * .10, cote.x - 1.34);
-          float ouie = min(.075 - abs(o.x), .17 - abs(o.y + o.x * .8));
-          sombre = max(sombre, interieur(ouie) * step(.35, fract(o.y * 17.)));
+          float bord = mix(.40, .60, smoothstep(${n(D.capot.avant + .07)}, ${n(D.capot.arriere + .1)}, cote.x));
+          joint = trait(abs(ax - bord), .004) * step(${n(D.capot.arriere)}, cote.x) * step(cote.x, ${n(D.capot.avant)});
+          joint = max(joint, trait(abs(cote.x - ${n(D.capot.avant)} + ax * ax * .5), .004) * step(ax, bord));
+          ${D.capot.ouies ? `// Ouïes de capot
+          vec2 o = vec2(ax - .27 - (cote.x - ${n(ouie + .01)}) * .10, cote.x - ${n(ouie)});
+          float ouie = min(.075 - abs(o.x), ${n(D.capot.ouies)} - abs(o.y + o.x * .8));
+          sombre = max(sombre, interieur(ouie) * step(.35, fract(o.y * 17.)));` : ''}
         }
-        if (vCaisse.z < -2.02 && vCaisse.y < .60) {
+        if (vCaisse.z < ${n(M.forme.poupe + .2)} && vCaisse.y < .60) {
           // Bouclier : logements d'échappement et ouïes verticales derrière les roues
-          vec2 q = vec2(abs(vCaisse.x) - .34, vCaisse.y - .425);
-          sombre = max(sombre, 1. - interieur(length(q / vec2(1.55, 1.)) - .078));
-          vec2 o = vec2(abs(vCaisse.x) - .735 - (vCaisse.y - .5) * .25, vCaisse.y - .545);
-          sombre = max(sombre, 1. - interieur(max(abs(o.x) - .020, abs(o.y) - .075)));
+          ${S.points.map((p) => `sombre = max(sombre, 1. - interieur(length((vCaisse.xy - ${v2(p)}) / vec2(${n(S.etire)}, 1.)) - ${n(S.rayon + .022)}));`).join('\n          ')}
+          ${D.echancrure ? `vec2 o = vec2(abs(vCaisse.x) - .735 - (vCaisse.y - .5) * .25, vCaisse.y - .545);
+          sombre = max(sombre, 1. - interieur(max(abs(o.x) - .020, abs(o.y) - .075)));` : ''}
         }
         float noirci = max(sombre, joint);`)
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(.006, .007, .010), noirci);')
@@ -123,15 +129,16 @@ export const lumineux = (couleur: number, force: number) => {
   return m;
 };
 
-export function creerMateriaux(peinture: number, neon: number) {
+export function creerMateriaux(M: Modele) {
+  const neon = 0xffffff, nacre = { value: new Vector4() };
   const caisse = new MeshPhysicalMaterial({
-    color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .95, name: 'caisse',
+    metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .95, name: `caisse-${M.cle}`,
   });
-  detailler(caisse);
-  filer(caisse, 1);
+  detailler(caisse, M);
+  filer(caisse, 1, nacre);
   return {
-    caisse,
-    toit: filer(new MeshPhysicalMaterial({ color: peinture, metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .8 }), .55),
+    caisse, nacre,
+    toit: filer(new MeshPhysicalMaterial({ metalness: 0.72, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.035, envMapIntensity: .8 }), .55, nacre),
     vitre: filer(new MeshPhysicalMaterial({ color: 0x03050a, metalness: 0, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: .7 }), .35),
     carbone: new MeshStandardMaterial({ color: 0x07080c, metalness: 0.3, roughness: 0.42, side: DoubleSide }),
     gomme: new MeshStandardMaterial({ color: 0x08090b, roughness: 0.72 }),

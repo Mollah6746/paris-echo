@@ -1,4 +1,4 @@
-import { CONFIG } from '../config';
+import { CONFIG, type Profil } from '../config';
 import { angle, avancerVers, borner, melanger } from '../coeur/maths';
 import type { Piste, Reperage } from '../monde/piste';
 
@@ -45,7 +45,7 @@ export class Vehicule {
   private dernierMur = 0;
   private delaiMur = 0;
 
-  constructor(private readonly piste: Piste) {
+  constructor(private readonly piste: Piste, private readonly profil: Profil = CONFIG.voitures.nocturne.profil) {
     this.repere = piste.reperer(0, 0);
     this.placer(0, 0);
   }
@@ -84,13 +84,13 @@ export class Vehicule {
       const angleDrift = s >= 0 ? melanger(D.angleNeutre, D.angleBraque, s) : melanger(D.angleNeutre, D.angleContre, -s);
       // La trajectoire s'enroule à mesure que la voiture se met en travers.
       const engagement = borner(0.45 + (0.55 * this.glisse * this.drift) / D.angleNeutre, 0.3, 1);
-      const limite = Math.min(C.rotationMax, (D.accelLaterale + D.appui * va) / Math.max(va, 1));
+      const limite = Math.min(C.rotationMax, ((D.accelLaterale + D.appui * va) * this.profil.drift) / Math.max(va, 1));
       rotation = this.drift * part * limite * engagement * (cmd.gaz > 0 ? 1 : D.leverDePied);
       angleVise = this.drift * angleDrift;
       frequence = D.frequence;
       amorti = D.amorti;
     } else {
-      const limite = Math.min(va / C.rayonBraquageMin, C.rotationMax, (C.accelLaterale + C.appui * va) / Math.max(va, 1));
+      const limite = Math.min(va / C.rayonBraquageMin, C.rotationMax, ((C.accelLaterale + C.appui * va) * this.profil.adherence) / Math.max(va, 1));
       rotation = this.direction * limite * Math.sign(v);
       angleVise = this.direction * 0.05 * borner(v / 30, 0, 1);
       frequence = D.frequenceSortie;
@@ -154,7 +154,7 @@ export class Vehicule {
     if (!cmd.nitro || this.nitro <= 0 || this.vitesse < 0) this.nitroActive = false;
     else if (this.nitro > N.seuilDeclenchement) this.nitroActive = true;
     if (this.nitroActive) this.nitro = Math.max(0, this.nitro - N.consommation * dt);
-    else if (this.drift) this.nitro = Math.min(1, this.nitro + N.gainDrift * travers * borner(this.vitesse / 40, 0.4, 1.2) * dt);
+    else if (this.drift) this.nitro = Math.min(1, this.nitro + this.profil.nitro * N.gainDrift * travers * borner(this.vitesse / 40, 0.4, 1.2) * dt);
 
     this.frein = cmd.frein;
     if (cmd.frein > 0) {
@@ -164,10 +164,10 @@ export class Vehicule {
       return;
     }
     const A = this.piste.aspiration;
-    const plafond = (1 + A.vitesse * this.aspiration) * (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
+    const plafond = this.profil.vitesse * (1 + A.vitesse * this.aspiration) * (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
       * (1 - C.drift.perteVitesse * travers - 0.05 * Math.abs(this.direction));
     if (cmd.gaz > 0 || this.nitroActive) {
-      let a: number = C.acceleration;
+      let a: number = C.acceleration * this.profil.acceleration;
       if (this.nitroActive) a += N.acceleration;
       a += A.acceleration * this.aspiration;
       if (this.relance > 0) { a += C.drift.relanceAcceleration; this.relance -= dt; }

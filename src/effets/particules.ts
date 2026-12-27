@@ -11,7 +11,7 @@ export class Fumee {
   readonly maillage: Mesh;
   private readonly n = 380;
   private readonly teinte = new Float32Array(this.n * 3);
-  private readonly neon: Color;
+  readonly neon: Color;
   private readonly pos = new Float32Array(this.n * 4);
   private readonly etat = new Float32Array(this.n * 3);
   private readonly vit = new Float32Array(this.n * 3);
@@ -161,6 +161,8 @@ export class Traces {
   private suivant = 0;
   private readonly mat: ShaderMaterial;
   temps = 0;
+
+  get neon(): Color { return this.mat.uniforms.neon.value; }
 
   constructor(neon: number) {
     this.date.fill(-99);

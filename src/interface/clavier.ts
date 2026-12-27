@@ -15,6 +15,8 @@ export class Clavier {
   onPause = () => {};
   onReplacer = () => {};
   onSon = () => {};
+  /** Raccourcis à une lettre (g, p, h…) ; rend vrai si la touche a servi. */
+  onLettre = (_l: string): boolean => false;
   /** Toute autre touche, ou une touche de conduite (`conduite`). */
   onTouche = (_conduite: boolean, _sens = 0) => {};
 
@@ -27,6 +29,7 @@ export class Clavier {
       else if (e.repeat) return;
       else if (e.code === 'Escape') this.onPause();
       else if (e.key.toLowerCase() === 'm') this.onSon();
+      else if (e.key.length === 1 && this.onLettre(e.key.toLowerCase())) return;
       else if (menu) return;
       else { if (e.code === 'KeyR') this.onReplacer(); else if (e.code === 'Enter') e.preventDefault(); this.onTouche(false); }
     });

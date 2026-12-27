@@ -3,6 +3,9 @@
  * Unités : mètres, secondes, radians. Une vitesse de 10 m/s = 36 km/h.
  */
 export type Qualite = 'eco' | 'basse' | 'moyenne' | 'haute';
+export type CleVoiture = 'nocturne' | 'sillage' | 'pave';
+/** Caractère d'une voiture : multiplie les réglages de `conduite` (1 = Nocturne). */
+export interface Profil { vitesse: number; acceleration: number; adherence: number; drift: number; nitro: number }
 const deg = (d: number) => (d * Math.PI) / 180;
 
 export const CONFIG = {
@@ -194,7 +197,39 @@ export const CONFIG = {
     phare: 0xdcecff,
   },
 
-  voiture: { peinture: 0xb4bfd6, neon: 0x19e3ff },
+  /** Départ : voiture, puis peinture, finition et néons de chacune. */
+  voitureDepart: 'nocturne',
+  voitures: {
+    nocturne: { nom: 'Nocturne', resume: 'Équilibrée, à l’aise partout.', profil: { vitesse: 1, acceleration: 1, adherence: 1, drift: 1, nitro: 1 }, tenue: { peinture: 'argent', finition: 'brillant', neon: 'cyan' } },
+    sillage: { nom: 'Sillage', resume: 'Longue et basse, imbattable en ligne droite.', profil: { vitesse: 1.025, acceleration: 0.94, adherence: 0.95, drift: 0.96, nitro: 0.9 }, tenue: { peinture: 'nuit', finition: 'nacre', neon: 'violet' } },
+    pave: { nom: 'Pavé', resume: 'Courte et nerveuse, faite pour glisser.', profil: { vitesse: 0.98, acceleration: 1.1, adherence: 1.05, drift: 1.05, nitro: 1.2 }, tenue: { peinture: 'safran', finition: 'brillant', neon: 'blanc' } },
+  },
+  /** `metal` : part métallique ; les teintes claires et mates en ont moins. */
+  peintures: {
+    argent: { nom: 'Argent', couleur: 0xb4bfd6, metal: 0.72 },
+    craie: { nom: 'Craie', couleur: 0xe9e4d8, metal: 0.2 },
+    encre: { nom: 'Encre', couleur: 0x0c0f18, metal: 0.6 },
+    nuit: { nom: 'Bleu nuit', couleur: 0x16399e, metal: 0.72 },
+    lagon: { nom: 'Lagon', couleur: 0x0f8f98, metal: 0.72 },
+    grenat: { nom: 'Grenat', couleur: 0x9c1230, metal: 0.72 },
+    safran: { nom: 'Safran', couleur: 0xe08a12, metal: 0.55 },
+    prune: { nom: 'Prune', couleur: 0x5a2596, metal: 0.72 },
+  },
+  finitions: {
+    brillant: { nom: 'Brillant', vernis: 1, grain: 0.3, nacre: 0 },
+    satin: { nom: 'Satiné', vernis: 0.12, grain: 0.46, nacre: 0 },
+    /** Les bords fuyants virent vers une autre teinte. */
+    nacre: { nom: 'Nacré', vernis: 1, grain: 0.3, nacre: 0.85 },
+  },
+  /** Néons sous la caisse. Les couleurs des échos en sont absentes, pour ne jamais les confondre. `texte` : version lisible pour l'affichage. */
+  neons: {
+    cyan: { nom: 'Cyan', couleur: 0x19e3ff, texte: 0x19e3ff },
+    azur: { nom: 'Azur', couleur: 0x2a5cff, texte: 0x8aa6ff },
+    violet: { nom: 'Violet', couleur: 0x7a35ff, texte: 0xb79aff },
+    blanc: { nom: 'Blanc', couleur: 0xcfe0ff, texte: 0xe6efff },
+    citron: { nom: 'Citron', couleur: 0xdcff2a, texte: 0xdcff2a },
+  },
+  cleGarage: 'paris-echo:garage',
 
   ambiance: {
     densiteBrume: 0.0052,
@@ -211,6 +246,20 @@ export const CONFIG = {
     basse: { densitePixelsMax: 0.85, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55, lampes: 5 },
     moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1, lampes: 5 },
     haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6, lampes: 5 },
+  },
+
+  photo: {
+    /** Plus grand côté de l'image enregistrée, en pixels. */
+    definition: 3840,
+    filtres: ['Naturel', 'Noir et blanc', 'Argentique', 'Ambre', 'Néon'],
+    /** Proportions ; 0 : celles de l'écran. */
+    cadres: { 'Écran': 0, 'Cinéma': 2.35, '16:9': 16 / 9, 'Carré': 1, 'Portrait': 4 / 5 },
+    /** Angles prêts à l'emploi, autour de la voiture (0 : face au nez) : tour et hauteur (radians), distance (m), champ (degrés). */
+    angles: {
+      'Arrière': [deg(146), deg(7), 6.4, 42], 'Avant': [deg(34), deg(6), 6.2, 40], 'Profil': [deg(92), deg(4), 7.4, 36],
+      'Ras du sol': [deg(160), deg(0.5), 4.4, 58], 'Plongée': [deg(152), deg(34), 11, 46],
+    },
+    distance: [2.8, 16],
   },
 
   rendu: {

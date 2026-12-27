@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Euler, Group,
-  InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector3, type ShaderMaterialParameters,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, DynamicDrawUsage, Euler, Group,
+  InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, PlaneGeometry, Quaternion, ShaderMaterial, Vector2, Vector3, type ShaderMaterialParameters,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
@@ -8,7 +8,8 @@ import { amortir, borner, hasard, lisser } from '../coeur/maths';
 import type { Echo } from '../course/echo';
 import { poseVide } from '../course/trace';
 import { SOL, materiau, poser } from '../monde/commun';
-import { BULLE, NEZ, POUPE, ROUES, bande, filetPoupe, mailler, maillerPoupe, surfaceBulle, surfaceDessus, surfaceFlanc } from './surface';
+import type { Modele } from './modeles';
+import { mailler } from './surface';
 
 /** Rôle de chaque morceau de la carrosserie d'écho, lu par le shader. */
 const CORPS = 0, VITRE = 1, PHARE = 2, FEU = 3, ROUE = 4, ROUE_AVANT = 5, FLAMME = 6;
@@ -16,7 +17,7 @@ const NOMBRE = CONFIG.echos.couleurs.length;
 const PAS_SILLAGE = 0.04, SEGMENTS = 16;
 
 /** Carrosserie allégée, d'un seul bloc : quatre échos se dessinent en un appel. */
-function geometrieEcho(): BufferGeometry {
+function geometrieEcho(M: Modele): BufferGeometry {
   const parts: BufferGeometry[] = [];
   const ajouter = (g: BufferGeometry, role: number) => {
     const x = g.index ? g.toNonIndexed() : g;
@@ -24,35 +25,36 @@ function geometrieEcho(): BufferGeometry {
     x.setAttribute('role', new BufferAttribute(new Float32Array(x.attributes.position.count).fill(role), 1));
     parts.push(x);
   };
-  ajouter(mailler(surfaceFlanc, 1, NEZ, POUPE, 6, 48, false), CORPS);
-  ajouter(mailler(surfaceDessus, 3, NEZ, POUPE, 9, 48, true), CORPS);
-  ajouter(maillerPoupe(0, 1, 9), CORPS);
-  ajouter(mailler(surfaceBulle, 3, BULLE.avant, BULLE.arriere, 8, 24, true), VITRE);
-  ajouter(new BoxGeometry(1.6, .03, .26).translate(0, 1.08, -1.98), CORPS);
-  for (const s of [1, -1]) {
-    ajouter(new BoxGeometry(.02, .2, .09).translate(.42 * s, .97, -1.93), CORPS);
-    ajouter(bande(surfaceDessus, [[.35, 1.72], [.85, 2.02], [1.75, 2.17]], .05, s, .02), PHARE);
-    ajouter(new CylinderGeometry(.02, .11, 1.9, 10, 1, true).translate(0, .95, 0).rotateX(-Math.PI / 2).translate(.34 * s, .425, -2.31), FLAMME);
-    for (const [x, z, r, l, role] of [[ROUES.xAvant, ROUES.zAvant, ROUES.rayonAvant, .27, ROUE_AVANT], [ROUES.xArriere, ROUES.zArriere, ROUES.rayonArriere, .4, ROUE]])
-      ajouter(new CylinderGeometry(r, r, l, 20).rotateZ(Math.PI / 2).translate(x * s, r, z), role);
-  }
-  ajouter(filetPoupe(-.97, .97, .235, .045), FEU);
+  const F = M.forme, R = F.roues, L = M.lumieresEcho();
+  ajouter(mailler(F.surfaceFlanc, 1, F.nez, F.poupe, 6, 48, false), CORPS);
+  ajouter(mailler(F.surfaceDessus, 3, F.nez, F.poupe, 9, 48, true), CORPS);
+  ajouter(F.maillerPoupe(0, 1, 9), CORPS);
+  ajouter(mailler(F.surfaceBulle, 3, F.bulle.avant, F.bulle.arriere, 8, 24, true), VITRE);
+  for (const g of M.corpsEcho()) ajouter(g, CORPS);
+  for (const g of L.phares) ajouter(g, PHARE);
+  for (const [x, y] of M.sorties.points) ajouter(new CylinderGeometry(.02, .11, 1.9, 10, 1, true).translate(0, .95, 0).rotateX(-Math.PI / 2).translate(x, y, M.sorties.z - .06), FLAMME);
+  for (const s of [1, -1]) for (const [x, z, r, l, role] of [[R.xAvant, R.zAvant, R.rayonAvant, R.largeurAvant, ROUE_AVANT], [R.xArriere, R.zArriere, R.rayonArriere, R.largeurArriere, ROUE]])
+    ajouter(new CylinderGeometry(r, r, l, 20).rotateZ(Math.PI / 2).translate(x * s, r, z), role);
+  for (const g of L.feux) ajouter(g, FEU);
   const g = mergeGeometries(parts);
   if (!g) throw new Error('Fusion de la carrosserie d’écho impossible');
   return g;
 }
 
+/** Cotes de la voiture en course, partagées par tous les calques : roue avant (x, z) et sortie des flammes. */
+const COTES = { roueAvant: { value: new Vector2() }, sortie: { value: 0 } };
+
 /** forme : 0 = particules, 1 = complet. solide : 0 = traversable. */
 const SOMMET_CORPS = /* glsl */ `
-  attribute float role; attribute vec4 etat; attribute vec4 teinte;
+  attribute float role; attribute vec4 etat; attribute vec4 teinte; uniform vec2 roueAvant; uniform float sortie;
   varying vec3 vC, vN, vV, vL; varying vec4 vEtat; varying float vRole, vD, vA;
   void main() {
     vec3 p = position, n = normal;
     if (role > 4.5 && role < 5.5) {
-      vec2 c = vec2(sign(p.x) * ${ROUES.xAvant}, ${ROUES.zAvant}); float s = sin(etat.w), k = cos(etat.w);
+      vec2 c = vec2(sign(p.x) * roueAvant.x, roueAvant.y); float s = sin(etat.w), k = cos(etat.w);
       p.xz = c + mat2(k, -s, s, k) * (p.xz - c); n.xz = mat2(k, -s, s, k) * n.xz;
     }
-    if (role > 5.5) p.z = -2.31 + (p.z + 2.31) * etat.z * (1. + .18 * sin(temps * 83. + p.x * 40.));
+    if (role > 5.5) p.z = sortie + (p.z - sortie) * etat.z * (1. + .18 * sin(temps * 83. + p.x * 40.));
     vec4 w = instanceMatrix * vec4(p, 1.);
     vN = mat3(instanceMatrix) * n; vV = cameraPosition - w.xyz; vL = p;
     vC = teinte.rgb; vA = teinte.a; vEtat = etat; vRole = role;
@@ -63,7 +65,7 @@ const SOMMET_CORPS = /* glsl */ `
     #endif
   }`;
 const GLSL_MATIERE = /* glsl */ `
-  varying vec3 vC, vN, vV, vL; varying vec4 vEtat; varying float vRole, vD, vA;
+  varying vec3 vC, vN, vV, vL; varying vec4 vEtat; varying float vRole, vD, vA; uniform float sortie;
   /** Au-delà de 1, etat.y porte la mise en valeur « bonne distance ». */
   #define SOLIDE min(vEtat.y, 1.)
   #define PROCHE max(vEtat.y - 1., 0.)
@@ -74,7 +76,7 @@ const GLSL_MATIERE = /* glsl */ `
     return vEtat.x * 1.05 - g;
   }`;
 
-const corps = (p: ShaderMaterialParameters) => materiau({ transparent: true, side: DoubleSide, vertexShader: SOMMET_CORPS, ...p });
+const corps = (p: ShaderMaterialParameters) => materiau({ transparent: true, side: DoubleSide, vertexShader: SOMMET_CORPS, uniforms: COTES, ...p });
 
 /** Première passe : profondeur seule, pour ne voir que la peau et non l'intérieur emmêlé. */
 const matProfondeur = () => corps({
@@ -90,7 +92,7 @@ const matCorps = () => corps({
       if (f < 0. || vA < .02) discard;
       vec3 V = normalize(vV); float nv = abs(dot(normalize(vN), V)), bord = pow(1. - nv, 2.);
       vec3 clair = mix(vC, vec3(1.), .55), c; float a;
-      if (vRole > 5.5) { c = mix(clair * 2.6, vC * 1.5, clamp((-vL.z - 2.31) / 1.7, 0., 1.)) * nv * nv * step(.03, vEtat.z); a = 0.; }
+      if (vRole > 5.5) { c = mix(clair * 2.6, vC * 1.5, clamp((sortie - vL.z) / 1.7, 0., 1.)) * nv * nv * step(.03, vEtat.z); a = 0.; }
       else if (vRole > 3.5) { c = vC * (.05 + .55 * bord); a = .72; }
       else if (vRole > 2.5) { c = clair * 2.6; a = 1.; }
       else if (vRole > 1.5) { c = mix(vC, vec3(1.), .75) * 3.; a = 1.; }
@@ -154,16 +156,19 @@ const matSillage = () => materiau({
 });
 
 /** Éclats lumineux qui quittent la voiture et vont former l'écho. Tout est calculé par la carte graphique. */
-function creerNaissance(source: BufferGeometry) {
-  const n = 2600, r = hasard(77), p = source.attributes.position, total = p.count / 3;
-  const depart = new Float32Array(n * 3), alea = new Float32Array(n * 4);
+const ECLATS = 2600;
+/** Points de départ des éclats, répartis sur la carrosserie. */
+function semer(source: BufferGeometry, depart: Float32Array) {
+  const n = ECLATS, r = hasard(77), p = source.attributes.position, total = p.count / 3;
   for (let i = 0; i < n; i++) {
     const t = Math.floor(r() * total) * 3;
     let u = r(), v = r();
     if (u + v > 1) { u = 1 - u; v = 1 - v; }
     for (let k = 0; k < 3; k++) depart[i * 3 + k] = p.array[t * 3 + k] * (1 - u - v) + p.array[(t + 1) * 3 + k] * u + p.array[(t + 2) * 3 + k] * v;
-    alea.set([r(), r(), r(), r()], i * 4);
   }
+}
+function creerNaissance() {
+  const n = ECLATS, r = hasard(78), depart = new Float32Array(n * 3), alea = Float32Array.from({ length: n * 4 }, r);
   const g = new InstancedBufferGeometry(), plan = new PlaneGeometry(1, 1);
   g.index = plan.index;
   g.setAttribute('position', plan.attributes.position);
@@ -228,12 +233,11 @@ export class Echos {
   private readonly roulis = new Quaternion();
   private readonly v = new Vector3();
   private readonly un = new Vector3(1, 1, 1);
+  private readonly geometries = new Map<Modele, BufferGeometry>();
   private readonly miroir = new Matrix4().makeScale(1, -1.08, 1);
 
   constructor() {
-    const g = geometrieEcho();
-    g.setAttribute('etat', this.etat);
-    g.setAttribute('teinte', this.teinte);
+    const g = new BufferGeometry();
     const sol = new PlaneGeometry(6.4, 9.2).rotateX(-Math.PI / 2);
     sol.setAttribute('teinte', this.teinte);
     sol.setAttribute('etat', this.etat);
@@ -261,10 +265,28 @@ export class Echos {
     this.sillage = new Mesh(s, matSillage());
     this.sillage.frustumCulled = false;
     this.sillage.renderOrder = 2.1;
-    this.naissance = creerNaissance(g);
+    this.naissance = creerNaissance();
     this.naissance.visible = false;
     this.groupe.add(this.sillage, this.naissance);
   }
+
+  /** Les échos rejouent la voiture du joueur : ils en prennent la carrosserie. */
+  prendreForme(M: Modele) {
+    let g = this.geometries.get(M);
+    if (!g) {
+      this.geometries.set(M, g = geometrieEcho(M));
+      g.setAttribute('etat', this.etat);
+      g.setAttribute('teinte', this.teinte);
+    }
+    this.reflet.geometry = this.calques[1].geometry = this.calques[2].geometry = g;
+    COTES.roueAvant.value.set(M.forme.roues.xAvant, M.forme.roues.zAvant);
+    COTES.sortie.value = M.sorties.z - .06;
+    const d = this.naissance.geometry.attributes.depart;
+    semer(g, d.array as Float32Array);
+    d.needsUpdate = true;
+  }
+  /** Mode photo : aucun écho ne s'efface devant la caméra. */
+  entiers = false;
 
   set refletVisible(oui: boolean) { this.reflet.visible = oui; }
 
@@ -304,8 +326,8 @@ export class Echos {
       this.nitro[i] = amortir(this.nitro[i], p.nitro ? 1 : 0, 14, dt);
       this.proche[i] = amortir(this.proche[i], e.proche && e.solide ? 1 : 0, 16, dt);
       // Entre la caméra et la voiture, il s'efface pour ne jamais boucher la vue.
-      const gene = !e.proche && e.devant < 1 && e.devant > -11 && Math.abs(e.gauche) < 3.4;
-      this.voile[i] = amortir(this.voile[i], gene ? .16 : 1, 8, dt);
+      const gene = !this.entiers && !e.proche && e.devant < 1 && e.devant > -11 && Math.abs(e.gauche) < 3.4;
+      this.voile[i] = this.entiers ? 1 : amortir(this.voile[i], gene ? .16 : 1, 8, dt);
       const forme = e.age < 1.5 ? lisser(-.12, .8, age) : 1;
       etat.setXYZW(i, forme >= .995 ? 1 : forme, this.solidite[i] + this.proche[i], this.nitro[i], borner(p.direction * .42 - p.glisse * .95, -.52, .52));
       teinte.setXYZW(i, c.r, c.g, c.b, this.voile[i] * Math.min(1, forme * 1.6));

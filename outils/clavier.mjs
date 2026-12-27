@@ -1,5 +1,5 @@
 // Essai au clavier, dans la vraie boucle du jeu : titre, introduction, son, arrivée, replay, départ, nitro, replacement, marche arrière, pause, recommencer.
-//   node outils/clavier.mjs [course|circuits|qualite]     (sans argument : tout)
+//   node outils/clavier.mjs [course|circuits|qualite|garage]     (sans argument : tout)
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
@@ -106,12 +106,16 @@ try {
   const etat = () => p.evaluate(() => ({ qualite: window.jeu.qualite, choix: document.querySelector('#qualites [aria-pressed=true]').textContent, garde: localStorage.getItem('paris-echo:qualite'), toile: window.jeu.rendu.gl.domElement.width }));
   // Cadence imposée à la surveillance, sans attendre que la machine fatigue
   const cadence = (ips, s) => p.evaluate(([f, d]) => { const R = window.jeu.rendu; for (let i = 0; i < f * d; i++) R.surveiller(1 / f); return window.jeu.qualite; }, [ips, s]);
-  const q = [];
-  await p.evaluate(() => { window.jeu.rendu.onQualite('moyenne'); });
-  q.push(await cadence(18, 1.5), await cadence(18, 3));
-  await p.evaluate(() => { window.jeu.rendu.onQualite('moyenne'); });
-  q.push(await cadence(40, 4), await cadence(40, 4));
+  // D’un seul trait et depuis un état neuf : les vraies images, lentes sur batterie, ne s’y mêlent pas
+  const q = await p.evaluate(() => {
+    const R = window.jeu.rendu, neuf = () => { R.onQualite('eco'); R.onQualite('moyenne'); }, c = (f, d) => { for (let i = 0; i < f * d; i++) R.surveiller(1 / f); return window.jeu.qualite; };
+    neuf(); const a = [c(18, 1.5), c(18, 3)];
+    neuf(); return [...a, c(40, 4), c(40, 4)];
+  });
   verifier('à 18 images/s, passe seul en Éco ; à 40, en Basse puis en Éco', q.join() === 'moyenne,eco,basse,eco', q);
+  // Première image datée d’avant la fin du chargement : elle ne doit pas fausser la surveillance
+  const recul = await p.evaluate(() => { const R = window.jeu.rendu; R.onQualite('eco'); R.onQualite('moyenne'); R.surveiller(-13); for (let i = 0; i < 54; i++) R.surveiller(1 / 18); return window.jeu.qualite; });
+  verifier('un chargement lent ne retarde pas le passage en Éco', recul === 'eco', recul);
   await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
   await clavier.press('Escape'); await attendre(300);
   await p.screenshot({ path: 'captures/pause.png' });
@@ -124,6 +128,63 @@ try {
   await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course'); await clavier.press('Escape'); await attendre(300);
   await p.click('[data-qualite=auto]'); await attendre(300); e = await etat();
   verifier('Auto repart de la qualité moyenne', e.qualite === 'moyenne' && e.choix === 'Auto' && e.garde === 'auto', e);
+  }
+  // Garage et mode photo
+  if (!partie || partie === 'garage') {
+  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  await p.evaluate(() => { localStorage.removeItem('paris-echo:garage'); localStorage.setItem('paris-echo:circuit', 'Piste d’essai'); });
+  await p.goto(adresse); await pret(); await attendre(300);
+  await clavier.press('KeyG'); await attendre(600);
+  const g = () => p.evaluate(() => ({ etape: document.body.dataset.etape, nom: document.getElementById('garage-nom').textContent, voiture: window.jeu.voiture.modele.cle, garde: JSON.parse(localStorage.getItem('paris-echo:garage')) }));
+  verifier('G ouvre le garage', (await g()).etape === 'garage', await g());
+  // Changements pressés pendant que les autres voitures se préparent : celle du plateau reste entière
+  const exposee = () => p.evaluate(() => { const v = window.jeu.voiture.groupe; return v.parent === window.jeu.rendu.scene && v.scale.x === 1 && v.position.y === 0; });
+  let entiere = true;
+  for (let i = 0; i < 21; i++) { await clavier.press('ArrowRight'); await attendre(130); entiere &&= await exposee(); }
+  verifier('la voiture reste sur le plateau, même en changeant très vite', entiere && (await g()).voiture === 'nocturne', (await g()).voiture);
+  await attendre(2500); // les autres voitures se préparent
+  await p.evaluate(() => { window.longue = 0; let a = performance.now(); const f = (t) => { window.longue = Math.max(window.longue, t - a); a = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
+  await clavier.press('ArrowRight'); await attendre(700); let x = await g();
+  verifier('une flèche change de voiture', x.voiture === 'sillage' && x.nom === 'Sillage' && x.garde.voiture === 'sillage', x);
+  console.log('       pire image au changement :', await p.evaluate(() => Math.round(window.longue)), 'ms');
+  await p.click('#peintures button:nth-child(6)'); await p.click('#finitions button:nth-child(2)'); await p.click('#neons button:nth-child(5)'); await attendre(200); x = await g();
+  const t = x.garde.tenues.sillage;
+  verifier('peinture, finition et néons appliqués et gardés', t.peinture === 'grenat' && t.finition === 'satin' && t.neon === 'citron' && await p.evaluate(() => window.jeu.voiture.materiaux.caisse.color.getHex() === 0x9c1230), t);
+  const lacet = () => p.evaluate(() => window.jeu.voiture.groupe.rotation.y), avant = await lacet();
+  await p.mouse.move(900, 400); await p.mouse.down(); await p.mouse.move(1050, 400, { steps: 5 }); await p.mouse.up(); await attendre(100);
+  verifier('glisser tourne la voiture sans quitter le garage', await lacet() - avant > .5 && (await g()).etape === 'garage', [avant, await lacet()]);
+  await clavier.press('Escape'); await attendre(500);
+  verifier('Échap revient au titre avec la voiture choisie', (await g()).etape === 'titre' && await p.evaluate(() => window.jeu.rendu.scene === window.jeu.scene && window.jeu.voiture.groupe.parent === window.jeu.scene), await g());
+  await p.goto(adresse); await pret(); x = await g();
+  verifier('la voiture est gardée au rechargement', x.voiture === 'sillage', x);
+  await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
+  await clavier.down('KeyW'); await attendre(3500); await clavier.up('KeyW');
+  await clavier.press('KeyP'); await attendre(500);
+  const photo = () => p.evaluate(() => ({ actif: window.photo.actif, panneau: !document.getElementById('photo').hidden, chrono: window.jeu.course.temps, x: window.jeu.vehicule.x }));
+  const a1 = await photo(); await attendre(500); const a2 = await photo();
+  verifier('P ouvre le mode photo et fige la course', a1.actif && a1.panneau && a1.chrono === a2.chrono && a1.x === a2.x, a2);
+  const cam = () => p.evaluate(() => window.jeu.vue.camera.position.toArray().map((v) => +v.toFixed(2))), c1 = await cam();
+  await p.mouse.move(400, 400); await p.mouse.down(); await p.mouse.move(600, 350, { steps: 5 }); await p.mouse.up(); await p.mouse.wheel({ deltaY: -300 }); await attendre(300);
+  const c2 = await cam();
+  verifier('glisser et la molette déplacent la caméra, au-dessus du sol', c1.join() !== c2.join() && c2[1] > .2, [c1, c2]);
+  await p.click('#photo-filtres button:nth-child(3)'); await p.click('#photo-cadres button:nth-child(4)');
+  await p.evaluate(() => { const o = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (this.download) window.fichier = [this.download, this.href]; else o.call(this); }; });
+  await p.click('#photo-prendre'); await p.waitForFunction('window.fichier', { timeout: 15000 });
+  const f = await p.evaluate(async () => { const b = await (await fetch(window.fichier[1])).blob(), i = await createImageBitmap(b); const u = await new Promise((r) => { const l = new FileReader(); l.onload = () => r(l.result); l.readAsDataURL(b); }); return { nom: window.fichier[0], type: b.type, ko: Math.round(b.size / 1024), l: i.width, h: i.height, u }; });
+  const { writeFileSync } = await import('node:fs'); writeFileSync('captures/photo-carre.png', Buffer.from(f.u.split(',')[1], 'base64')); delete f.u;
+  verifier('la photo carrée est enregistrée en haute définition', /^paris-echo-[\d-]+\.png$/.test(f.nom) && f.l === f.h && f.l > 2000 && f.type === 'image/png', f);
+  await clavier.press('KeyH'); await attendre(100);
+  verifier('H cache le panneau', await p.$eval('#photo-panneau', (e) => getComputedStyle(e).visibility) === 'hidden', '');
+  await clavier.press('Escape'); await attendre(300); let e = await lire();
+  verifier('Échap referme la photo sur le menu pause', e.pause && !(await photo()).actif, e);
+  await p.click('#reprendre'); await clavier.down('KeyW'); await attendre(1500); await clavier.up('KeyW');
+  verifier('la course reprend où elle en était', (await photo()).x !== a2.x && await p.evaluate(() => window.jeu.qualite === 'moyenne' || window.jeu.qualite), await lire());
+  await p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; });
+  await jusque('replay'); await attendre(1500); await clavier.press('KeyP'); await attendre(400);
+  const r1 = (await photo()).x; await attendre(400);
+  verifier('P fige aussi le replay', (await photo()).actif && (await photo()).x === r1 && await etape() === 'replay', '');
+  await clavier.press('Escape'); await attendre(500);
+  verifier('puis le replay continue', (await photo()).x !== r1 && await etape() === 'replay', await etape());
   }
   verifier('aucune erreur dans la console', !erreurs.length, erreurs);
 } finally { await nav.close(); await serveur.close(); }

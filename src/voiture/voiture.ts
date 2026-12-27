@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh,
-  PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material,
+  BufferGeometry, CircleGeometry, Color, CylinderGeometry, DoubleSide, ExtrudeGeometry, Group, LatheGeometry, Mesh, MeshStandardMaterial,
+  PlaneGeometry, Shape, TorusGeometry, Vector2, Vector3, type Material, type ShaderMaterial, type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
@@ -8,10 +8,11 @@ import { amortir, borner } from '../coeur/maths';
 import type { Vehicule } from '../conduite/vehicule';
 import { COMMUN } from '../monde/commun';
 import { LAMPES_CAISSE, creerMateriaux, materiauReflet, type Materiaux } from './materiaux';
-import { BULLE, NEZ, POUPE, ROUES, bande, fermer, filetPoupe, mailler, maillerPoupe, surfaceBas, surfaceBulle, surfaceDessus, surfaceFlanc } from './surface';
+import type { Modele } from './modeles';
+import { mailler } from './surface';
 
-const boite = (l: number, h: number, p: number, x: number, y: number, z: number, rx = 0, rz = 0) =>
-  new BoxGeometry(l, h, p).rotateX(rx).rotateZ(rz).translate(x, y, z);
+/** Choix faits au garage, tous désignés par leur clé dans la configuration. */
+export interface Tenue { peinture: keyof typeof CONFIG.peintures; finition: keyof typeof CONFIG.finitions; neon: keyof typeof CONFIG.neons }
 
 const fusion = (liste: BufferGeometry[]) => {
   const g = mergeGeometries(liste.map((x) => {
@@ -23,37 +24,23 @@ const fusion = (liste: BufferGeometry[]) => {
   return g;
 };
 
-/** Profil d'aile extrudé sur la largeur, bouts relevés. */
-function lame(largeur: number, corde: number, y: number, z: number, releve: number) {
-  const g = new BoxGeometry(largeur, 0.036, corde, 24, 1, 6);
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), t = p.getZ(i) / corde + 0.5;
-    const r = Math.abs(x / largeur) * 2;
-    p.setY(i, p.getY(i) * (0.4 + 1.3 * t * (1.2 - t)) + (1 - t) * 0.05 + releve * r ** 4);
-    p.setZ(i, p.getZ(i) - 0.13 * r * r);
-  }
-  g.translate(0, y, z);
-  g.computeVertexNormals();
-  return g;
-}
-
-function creerRoue(rayon: number, largeur: number, m: Materiaux, cote: number) {
+function creerRoue(rayon: number, largeur: number, m: Materiaux, cote: number, style: Modele['jante']) {
   const roue = new Group();
   const r = rayon, l = largeur / 2;
   const profil = [[r * .70, -l * .9], [r * .80, -l], [r * .95, -l * .96], [r, -l * .72], [r, l * .72], [r * .95, l * .96], [r * .80, l], [r * .70, l * .9]];
   const pneu = new LatheGeometry(profil.map(([a, b]) => new Vector2(a, b)), 48).rotateZ(-Math.PI / 2);
   roue.add(new Mesh(fusion([pneu, new CylinderGeometry(r * .72, r * .72, largeur * .7, 40, 1, true).rotateZ(Math.PI / 2)]), m.gomme));
 
-  // Jante à cinq branches doubles
   const pieces: BufferGeometry[] = [new TorusGeometry(r * .735, .013, 8, 48).rotateY(Math.PI / 2).translate(l * .88 * cote, 0, 0)];
-  for (let i = 0; i < 5; i++) for (const d of [-1, 1]) {
-    const f = new Shape();
-    f.moveTo(d * .012, r * .12); f.lineTo(d * .034, r * .13);
-    f.lineTo(d * .088, r * .74); f.lineTo(d * .052, r * .74); f.closePath();
-    pieces.push(new ExtrudeGeometry(f, { depth: .022, bevelEnabled: true, bevelSize: .004, bevelThickness: .006, bevelSegments: 1 })
-      .rotateZ((i / 5) * Math.PI * 2).rotateY(Math.PI / 2).translate(l * .62 * cote, 0, 0));
-  }
+  /** Une branche dessinée debout, répétée autour du moyeu. */
+  const branche = (f: Shape, tour: number) => pieces.push(new ExtrudeGeometry(f, { depth: .022, bevelEnabled: true, bevelSize: .004, bevelThickness: .006, bevelSegments: 1 })
+      .rotateZ(tour * Math.PI * 2).rotateY(Math.PI / 2).translate(l * .62 * cote, 0, 0));
+  const trace = (pts: number[][]) => { const f = new Shape(); pts.forEach(([x, y], i) => (i ? f.lineTo(x, y) : f.moveTo(x, y))); f.closePath(); return f; };
+  if (style === 'branches') for (let i = 0; i < 5; i++) for (const d of [-1, 1]) branche(trace([[d * .012, r * .12], [d * .034, r * .13], [d * .088, r * .74], [d * .052, r * .74]]), i / 5);
+  // Turbine presque pleine, pour l'écoulement de l'air
+  else if (style === 'disque') for (let i = 0; i < 9; i++) branche(trace([[-.030, r * .14], [.026, r * .14], [.108, r * .72], [-.030, r * .74]]), i / 9);
+  // Six rayons massifs
+  else for (let i = 0; i < 6; i++) branche(trace([[-.036, r * .12], [.036, r * .12], [.050, r * .60], [.082, r * .74], [-.082, r * .74], [-.050, r * .60]]), i / 6);
   pieces.push(new CylinderGeometry(r * .17, r * .2, .05, 20).rotateZ(-Math.PI / 2 * cote).translate(l * .72 * cote, 0, 0));
   pieces.push(new CylinderGeometry(r * .56, r * .56, .025, 36).rotateZ(Math.PI / 2).translate(l * .25 * cote, 0, 0));
   roue.add(new Mesh(fusion(pieces), m.jante));
@@ -83,9 +70,10 @@ export class Voiture {
   private temps = 0;
   private driftPrecedent = 0;
 
-  constructor(peinture: number = CONFIG.voiture.peinture, neon: number = CONFIG.voiture.neon) {
-    const m = this.materiaux = creerMateriaux(peinture, neon);
+  constructor(readonly modele: Modele) {
+    const M = modele, F = M.forme, R = F.roues, m = this.materiaux = creerMateriaux(M);
     const c = this.suspendu;
+    this.groupe.rotation.order = 'YXZ';
     this.groupe.add(c);
     /** Les pièces d'une même matière sont fusionnées : un seul envoi à la carte graphique pour chacune. */
     const pieces = new Map<Material, BufferGeometry[]>();
@@ -95,66 +83,39 @@ export class Voiture {
     };
 
     // Caisse
-    poser(mailler(surfaceBas, 1, NEZ, POUPE, 4, 110, false), m.caisse);
-    poser(mailler(surfaceFlanc, 1, NEZ, POUPE, 14, 110, false), m.caisse);
-    poser(mailler(surfaceDessus, 3, NEZ, POUPE, 24, 110, true), m.caisse);
-    poser(fermer(NEZ, 0.1), m.carbone);
-    poser(maillerPoupe(0, .185, 10), m.caisse);
-    poser(maillerPoupe(.185, .35, 8), m.vitre);
-    poser(maillerPoupe(.35, 1, 26), m.caisse);
+    const { nez, poupe, bulle } = F, [b0, b1] = M.bandeau;
+    poser(mailler(F.surfaceBas, 1, nez, poupe, 4, 110, false), m.caisse);
+    poser(mailler(F.surfaceFlanc, 1, nez, poupe, 14, 110, false), m.caisse);
+    poser(mailler(F.surfaceDessus, 3, nez, poupe, 24, 110, true), m.caisse);
+    poser(F.fermer(nez, 0.1), m.carbone);
+    poser(F.maillerPoupe(0, b0, 10), m.caisse);
+    poser(F.maillerPoupe(b0, b1, 8), m.vitre);
+    poser(F.maillerPoupe(b1, 1, 26), m.caisse);
     // Bulle vitrée, puis pavillon et montants peints
-    poser(mailler(surfaceBulle, 3, BULLE.avant, BULLE.arriere, 18, 70, true), m.vitre);
-    poser(mailler(surfaceBulle, 3, 0.0, -0.72, 12, 24, true, { uMin: 1.16, ecart: 0.007 }), m.toit);
-    poser(mailler(surfaceBulle, 1.2, BULLE.avant, BULLE.arriere, 4, 70, false, { uMin: 0.9, ecart: 0.006 }), m.toit);
+    poser(mailler(F.surfaceBulle, 3, bulle.avant, bulle.arriere, 18, 70, true), m.vitre);
+    if (M.toit) poser(mailler(F.surfaceBulle, 3, M.toit[0], M.toit[1], 12, 24, true, { uMin: 1.16, ecart: 0.007 }), m.toit);
+    poser(mailler(F.surfaceBulle, 1.2, bulle.avant, bulle.arriere, 4, 70, false, { uMin: 0.9, ecart: 0.006 }), m.toit);
 
-    // Pièces en carbone : plancher, lame avant, diffuseur, aileron, rétroviseurs
-    const carbone: BufferGeometry[] = [
-      boite(1.5, .05, 2.75, 0, .17, .5), boite(1.12, .05, 1.2, 0, .17, -1.2),
-      new CylinderGeometry(1.55, 1.55, .022, 48, 1, false, -0.62, 1.24).translate(0, .125, .84),
-      boite(.03, .10, 1.55, .90, .15, .03), boite(.03, .10, 1.55, -.90, .15, .03),
-      boite(.014, .19, .085, .42, .965, -1.93, -.3), boite(.014, .19, .085, -.42, .965, -1.93, -.3),
-      boite(1.16, .02, .74, 0, .245, -1.93, .27),
-      boite(.022, .13, .66, .57, .225, -1.90, .27), boite(.022, .13, .66, -.57, .225, -1.90, .27),
-      boite(1.10, .016, .10, 0, .245, -2.18),
-    ];
-    for (const x of [-.40, -.20, 0, .20, .40]) carbone.push(boite(.012, .10, .58, x, .215, -1.92, .27));
-    for (const s of [1, -1]) {
-      carbone.push(boite(.15, .018, .05, .83 * s, .86, .52, 0, .25 * s));
-      carbone.push(boite(.17, .085, .10, .95 * s, .90, .50, 0, .06 * s));
-    }
-    poser(lame(1.60, .25, 1.06, -1.98, .015), m.toit);
-    // Passages de roue
-    for (const s of [1, -1]) for (const [z, r] of [[ROUES.zAvant, ROUES.rayonAvant], [ROUES.zArriere, ROUES.rayonArriere]])
+    // Pièces en carbone et passages de roue
+    const carbone = M.carbone();
+    for (const g of M.peint()) poser(g, m.toit);
+    for (const s of [1, -1]) for (const [z, r] of [[R.zAvant, R.rayonAvant], ...(M.detail.carenee ? [] : [[R.zArriere, R.rayonArriere]])])
       carbone.push(new CylinderGeometry(r + .02, r + .02, .20, 36, 1, true, -.25, Math.PI + .5).rotateZ(Math.PI / 2).translate(.74 * s, r, z));
     poser(fusion(carbone), m.carbone);
 
-    // Signature lumineuse : double trait en écho à l'avant, bandeau continu à l'arrière
-    const phares: BufferGeometry[] = [], neons: BufferGeometry[] = [], feux: BufferGeometry[] = [];
-    for (const s of [1, -1]) {
-      phares.push(bande(surfaceDessus, [[.35, 1.72], [.85, 2.02], [1.75, 2.17]], .030, s));
-      phares.push(bande(surfaceDessus, [[.75, 1.70], [1.15, 1.90], [1.6, 1.99]], .013, s));
-      phares.push(boite(.13, .02, .02, .50 * s, .255, 2.19, 0, .12 * s));
-      neons.push(boite(.02, .014, 2.0, .885 * s, .105, .02));
-      feux.push(bande(surfaceFlanc, [[.80, -2.0], [.78, -2.2]], .014, s));
-      // Second trait, décalé : la signature « écho »
-      feux.push(filetPoupe(.42 * s, .95 * s, .305, .009));
-    }
-    neons.push(boite(1.15, .014, .02, 0, .115, 2.02), boite(1.0, .012, .02, 0, .125, -1.72));
-    feux.push(filetPoupe(-.97, .97, .235, .015));
-    // Troisième feu, au ras du diffuseur
-    feux.push(boite(.16, .012, .012, 0, .335, -2.21));
+    const { phares, feux } = M.lumieres();
     poser(fusion(phares), m.phare);
-    poser(fusion(neons), m.neon);
+    poser(fusion(M.neons()), m.neon);
     poser(fusion(feux), m.feu);
 
     // Échappements et flammes de nitro
-    const sorties: BufferGeometry[] = [];
-    for (const s of [1, -1]) {
-      sorties.push(new CylinderGeometry(.056, .050, .16, 28, 1, true).rotateX(Math.PI / 2).scale(1.55, 1, 1).translate(.34 * s, .425, -2.25));
-      sorties.push(new TorusGeometry(.056, .009, 8, 32).scale(1.55, 1, 1).translate(.34 * s, .425, -2.33));
-      poser(new CircleGeometry(.05, 24).rotateY(Math.PI).scale(1.55, 1, 1).translate(.34 * s, .425, -2.27), m.chaleur);
+    const sorties: BufferGeometry[] = [], S = M.sorties;
+    for (const [x, y] of S.points) {
+      sorties.push(new CylinderGeometry(S.rayon, S.rayon * .9, .16, 28, 1, true).rotateX(Math.PI / 2).scale(S.etire, 1, 1).translate(x, y, S.z));
+      sorties.push(new TorusGeometry(S.rayon, .009, 8, 32).scale(S.etire, 1, 1).translate(x, y, S.z - .08));
+      poser(new CircleGeometry(S.rayon * .9, 24).rotateY(Math.PI).scale(S.etire, 1, 1).translate(x, y, S.z - .02), m.chaleur);
       const f = new Mesh(new CylinderGeometry(.012, .072, 1.25, 18, 8, true).translate(0, .625, 0).rotateX(-Math.PI / 2), m.flamme);
-      f.position.set(.34 * s, .425, -2.31);
+      f.position.set(x, y, S.z - .06);
       f.visible = false;
       c.add(f);
       this.flammes.push(f);
@@ -162,7 +123,8 @@ export class Voiture {
     poser(fusion(sorties), m.jante);
 
     // Phares : deux cônes pour la brume ; la tache au sol est dessinée par la route
-    const cones = new Mesh(mergeGeometries([1, -1].map((s) => new CylinderGeometry(1.7, .06, 11, 28, 1, true).translate(0, 5.5, 0).rotateX(Math.PI / 2 + .035).rotateY(.035 * s).translate(.66 * s, .50, 1.98)))!, m.faisceau);
+    const [px, py, pz] = M.phare;
+    const cones = this.cones = new Mesh(mergeGeometries([1, -1].map((s) => new CylinderGeometry(1.7, .06, 11, 28, 1, true).translate(0, 5.5, 0).rotateX(Math.PI / 2 + .035).rotateY(.035 * s).translate(px * s, py, pz)))!, m.faisceau);
     cones.renderOrder = 5;
     c.add(cones);
 
@@ -170,10 +132,10 @@ export class Voiture {
 
     // Roues
     for (const avant of [true, false]) for (const s of [1, -1]) {
-      const rayon = avant ? ROUES.rayonAvant : ROUES.rayonArriere;
-      const { roue, flou } = creerRoue(rayon, avant ? .27 : .40, m, s);
+      const rayon = avant ? R.rayonAvant : R.rayonArriere;
+      const { roue, flou } = creerRoue(rayon, avant ? R.largeurAvant : R.largeurArriere, m, s, M.jante);
       const pivot = new Group();
-      pivot.position.set((avant ? ROUES.xAvant : ROUES.xArriere) * s, rayon, avant ? ROUES.zAvant : ROUES.zArriere);
+      pivot.position.set((avant ? R.xAvant : R.xArriere) * s, rayon, avant ? R.zAvant : R.zArriere);
       pivot.add(roue);
       this.groupe.add(pivot);
       this.roues.push({ pivot, roue, flou, avant, rayon });
@@ -182,14 +144,15 @@ export class Voiture {
     const halo = new Mesh(new PlaneGeometry(5.2, 7.8).rotateX(0), m.halo);
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = .02;
+    halo.position.z = (nez + poupe) / 2;
+    halo.scale.y = (nez - poupe) / 4.5;
     halo.renderOrder = 2;
     this.groupe.add(halo);
     m.carbone.side = DoubleSide;
 
     // Reflet au sol : géométries partagées, matériaux simplifiés
-    const copies = new Map<Material, Material>([
-      [m.caisse, materiauReflet(peinture, 0)], [m.toit, materiauReflet(peinture, 0)], [m.vitre, materiauReflet(0x10141f, 0)],
-    ]);
+    const peint = this.peintReflet = materiauReflet(0xffffff);
+    const copies = new Map<Material, Material>([[m.caisse, peint], [m.toit, peint], [m.vitre, materiauReflet(0x10141f)]]);
     for (const o of c.children) {
       const copie = o instanceof Mesh && copies.get(o.material as Material);
       if (!copie) continue;
@@ -202,11 +165,46 @@ export class Voiture {
     this.groupe.add(this.reflet);
   }
 
+  private readonly cones: Mesh;
+  private readonly peintReflet: ShaderMaterial;
+
+  /** Applique peinture, finition et néons. */
+  peindre(t: Tenue) {
+    const p = CONFIG.peintures[t.peinture], f = CONFIG.finitions[t.finition], n = CONFIG.neons[t.neon].couleur, m = this.materiaux;
+    for (const x of [m.caisse, m.toit]) {
+      x.color.setHex(p.couleur);
+      x.metalness = p.metal;
+      x.roughness = f.grain;
+      x.clearcoat = f.vernis;
+      x.clearcoatRoughness = f.vernis < .5 ? .3 : .035;
+    }
+    // Teinte des bords : la couleur opposée de la palette de nuit, magenta pour les bleus, cyan pour les autres
+    const c = new Color(p.couleur), h = { h: 0, s: 0, l: 0 };
+    c.getHSL(h);
+    c.setHex(h.h > .45 && h.h < .72 && h.s > .3 ? 0xd13ce0 : h.h < .12 || h.h > .85 ? 0xb03cff : 0x2fd0e8);
+    m.nacre.value.set(c.r, c.g, c.b, f.nacre);
+    this.peintReflet.uniforms.couleur.value.setHex(p.couleur);
+    this.neonBase.setHex(n).multiplyScalar(3);
+    m.halo.uniforms.couleur.value.setHex(n);
+  }
+
+  /** Ce que la peinture reflète. three.js n'applique envMapIntensity que si la texture est posée sur le matériau lui-même. */
+  environner(t: Texture | null) {
+    this.groupe.traverse((o) => {
+      const m = (o as Mesh).material;
+      if (m instanceof MeshStandardMaterial) m.envMap = t;
+    });
+  }
+
+  set faisceauVisible(oui: boolean) { this.cones.visible = oui; }
+  /** Petit coup de suspension. */
+  poserAuSol() { this.hauteur = .09; this.hauteurV = 0; }
+
   /** Éclairage de l'introduction : 0 éteint, 1 normal ; un peu plus pendant l'allumage. */
   phares = 1;
   neons = 1;
   private readonly phareBase = new Color(CONFIG.palette.phare).multiplyScalar(5);
-  private readonly neonBase = new Color(CONFIG.voiture.neon).multiplyScalar(3);
+  private readonly neonBase = new Color();
 
   set refletVisible(oui: boolean) { this.reflet.visible = oui; }
 
@@ -227,7 +225,8 @@ export class Voiture {
 
   /** Position d'une roue dans le monde, au sol. */
   positionRoue(arriere: boolean, cote: number, cible: Vector3) {
-    cible.set((arriere ? ROUES.xArriere : ROUES.xAvant) * cote, 0.03, arriere ? ROUES.zArriere : ROUES.zAvant);
+    const R = this.modele.forme.roues;
+    cible.set((arriere ? R.xArriere : R.xAvant) * cote, 0.03, arriere ? R.zArriere : R.zAvant);
     return this.groupe.localToWorld(cible);
   }
 

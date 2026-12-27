@@ -149,3 +149,56 @@ body:not([data-etape=titre]) #circuits { opacity: 0; visibility: hidden; }
 @media (max-width: 1100px) { #titre { bottom: auto; top: 9vh; } #circuits { left: 24px; right: 24px; bottom: 24px; } .circuit { flex: 1; min-width: 0; } }
 @media (max-width: 560px) { #circuits { gap: 8px; left: 12px; right: 12px; } .circuit strong { font-size: 16px; padding: 0 10px; } .circuit span { padding: 0 10px; font-size: 13px; } .circuit span:not(.temps) { display: none; } }
 @media (max-height: 640px) and (max-width: 1100px) { #titre { top: 4vh; } #titre h1 { font-size: 54px; margin-bottom: 10px; } #titre button { margin-top: 10px; } .circuit { width: 200px; flex: none; padding-bottom: 8px; } .circuit canvas { aspect-ratio: 330 / 120; } .circuit strong { font-size: 21px; } .circuit span:not(.temps) { display: none; } .circuit .temps { margin-top: 2px; } #circuits { left: auto; } }
+
+/* Garage : le panneau à gauche, la voiture à droite */
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+legend { padding: 0; font-size: 15px; color: var(--discret); }
+legend span { margin-left: 6px; color: var(--texte); }
+#titre button.second { margin-left: 14px; }
+#garage { position: fixed; left: 0; top: 0; bottom: 0; width: min(600px, 42vw); padding: 0 24px 0 max(4vw, 24px); display: flex; flex-direction: column; justify-content: center; gap: 20px; overflow: auto; background: linear-gradient(90deg, #050918e8 0 55%, #05091800); transition: opacity .3s; }
+body:not([data-etape=garage]) :is(#garage, #garage-aide) { opacity: 0; visibility: hidden; }
+[data-etape=garage] #tableau > * { opacity: 0 !important; }
+[data-etape=garage] #jeu > canvas { cursor: grab; } [data-etape=garage] #jeu > canvas:active { cursor: grabbing; }
+#garage h1 { font-size: clamp(56px, 5.6vw, 112px); padding-right: .1em; line-height: .9; font-weight: 600; font-style: italic; letter-spacing: -.03em; margin-left: -.04em; }
+#garage-resume { font-size: 19px; margin-top: -8px; }
+#modeles { display: flex; gap: 22px; }
+#modeles button { transform: none; padding: 6px 0 8px; font-size: 19px; background: none; color: var(--discret); border-bottom: 3px solid #ffffff24; }
+#modeles button:hover { color: #fff; } #modeles button[aria-pressed=true] { color: var(--texte); border-color: var(--neon); }
+#garage-notes { display: grid; gap: 9px; max-width: 330px; }
+#garage-notes div { display: grid; grid-template-columns: 82px 1fr; align-items: center; }
+#garage-notes dt { font-size: 16px; } #garage-notes dd { margin: 0; height: 7px; background: #ffffff1f; transform: skewX(-24deg); overflow: hidden; }
+#garage-notes i { display: block; height: 100%; background: var(--texte); transform-origin: left; transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.pastilles { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 9px; }
+.pastilles button { width: 40px; height: 40px; padding: 0; transform: skewX(-12deg); background: var(--c); box-shadow: inset 0 0 0 1px #ffffff40; }
+.pastilles button:hover { background: var(--c); box-shadow: inset 0 0 0 2px #fff; }
+.pastilles button[aria-pressed=true] { box-shadow: 0 0 0 3px #070c20, 0 0 0 5px #fff; }
+.choix { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.choix button { transform: none; padding: 7px 13px; font-size: 16px; background: #1a2752; color: var(--texte); }
+.choix button:hover { background: #2b3d7c; } .choix button[aria-pressed=true] { background: var(--neon); color: #060b1f; }
+#fermer-garage { align-self: flex-start; margin-top: 8px; padding: 13px 40px; font-size: 21px; }
+#garage-aide { position: fixed; right: 32px; bottom: 26px; color: var(--discret); text-shadow: 0 1px 8px #030612; transition: opacity .3s; pointer-events: none; }
+
+/* Mode photo */
+#photo[hidden] { display: none; }
+#photo { position: fixed; inset: 0; z-index: 5; touch-action: none; cursor: grab; } #photo:active { cursor: grabbing; }
+.en-photo :is(#tableau, #pause, #fin, #passer, #ips, #muet, #titre, #circuits, #lueur) { display: none !important; }
+.en-photo #jeu::before, .en-photo #jeu::after { display: none; }
+#photo-cadre { position: absolute; left: 50%; top: 50%; translate: -50% -50%; box-shadow: 0 0 0 100vmax #03060fc4; pointer-events: none; }
+#photo-surface { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+#photo-surface.eclair { animation: eclair .35s ease-out; } @keyframes eclair { from { opacity: .55; } }
+#photo-panneau { position: absolute; right: 0; top: 0; bottom: 0; width: 330px; padding: 24px; display: flex; flex-direction: column; gap: 17px; overflow: auto; background: #070c22e6; cursor: default; }
+#photo-panneau h1 { font-size: 44px; line-height: 1; font-style: italic; font-weight: 600; }
+#photo-panneau .choix button { padding: 6px 11px; font-size: 15px; }
+.sans-panneau #photo-panneau { visibility: hidden; }
+.reglages { display: grid; grid-template-columns: auto 1fr 48px; gap: 9px 12px; align-items: center; font-size: 15px; }
+.reglages input { accent-color: var(--neon); width: 100%; height: 22px; cursor: pointer; } .reglages output { text-align: right; font-variant-numeric: tabular-nums; }
+.case { display: flex; gap: 9px; align-items: center; cursor: pointer; } .case input { width: 18px; height: 18px; accent-color: var(--neon); }
+#photo-panneau > button { transform: none; margin: 0; } #photo-panneau > button + button { margin-top: -8px; }
+#photo-etat:empty { display: none; } .astuces { font-size: 14px; color: var(--discret); } .astuces kbd { margin-left: 0; }
+@media (prefers-reduced-motion: reduce) { #photo-surface.eclair { animation: none; } }
+@media (max-aspect-ratio: 115/100) {
+  #garage { top: auto; width: auto; right: 0; max-height: 58vh; justify-content: flex-start; gap: 11px; padding: 20px 20px 18px; background: linear-gradient(0deg, #050918f2 0 78%, #05091800); }
+  #garage h1 { font-size: 46px; } #garage-aide { display: none; }
+  #photo-panneau { top: auto; left: 0; width: auto; max-height: 44vh; }
+}
+@media (max-height: 760px) and (min-aspect-ratio: 115/100) { #garage { gap: 11px; } #garage h1 { font-size: 52px; } .pastilles button { width: 32px; height: 32px; } .pastilles, .choix { margin-top: 5px; } #garage-notes { gap: 5px; } #photo-panneau { gap: 10px; padding: 16px 20px; } #photo-panneau h1 { font-size: 30px; } }

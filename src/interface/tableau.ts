@@ -1,4 +1,3 @@
-import { CONFIG } from '../config';
 import type { Vehicule } from '../conduite/vehicule';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -19,6 +18,5 @@ export class Tableau {
     this.drift.classList.toggle('visible', this.maintien > 0 && this.derniereDuree > 0.35);
     const degres = Math.round((Math.abs(v.glisse) * 180) / Math.PI);
     this.driftValeur.textContent = `${this.derniereDuree.toFixed(1).replace('.', ',')} s${v.drift ? ` · ${degres}°` : ''}`;
-    document.documentElement.style.setProperty('--neon', `#${CONFIG.voiture.neon.toString(16).padStart(6, '0')}`);
   }
 }

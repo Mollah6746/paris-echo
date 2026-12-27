@@ -32,6 +32,8 @@ export class Effets {
     this.groupe.add(this.fumee.maillage, this.etincelles.maillage, this.traces.maillage);
   }
 
+  set neon(c: number) { for (const x of [this.fumee, this.embruns, this.traces]) x.neon.setHex(c); }
+
   /** Fumée colorée des échos en drift. */
   echos(echos: readonly Echo[], poses: readonly Pose[], dt: number) {
     this.resteEchos += dt * 34;
