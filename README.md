@@ -18,12 +18,17 @@ Un écho est un adversaire, mais aussi un outil :
 
 Bien rouler au premier tour, c'est donc préparer un adversaire plus rapide pour la suite.
 
-## Trois circuits
+## Quatre circuits
 
-| Quais de Seine | Montmartre | Périphérique |
-| :---: | :---: | :---: |
-| ![Quais de Seine](docs/quais.jpg) | ![Montmartre](docs/montmartre.jpg) | ![Périphérique](docs/peripherique.jpg) |
-| Ponts, façades haussmanniennes et longues courbes au bord de l'eau | Pavés, pentes et virages serrés | Tunnels, panneaux lumineux et très haute vitesse |
+| Quais de Seine | Montmartre |
+| :---: | :---: |
+| ![Quais de Seine](docs/quais.jpg) | ![Montmartre](docs/montmartre.jpg) |
+| Ponts, façades haussmanniennes et longues courbes au bord de l'eau | Pavés, pentes et virages serrés |
+
+| Périphérique | Tour Eiffel |
+| :---: | :---: |
+| ![Périphérique](docs/peripherique.jpg) | ![Tour Eiffel](docs/tour-eiffel.jpg) |
+| Tunnels, panneaux lumineux et très haute vitesse | Descente du Trocadéro, deux ponts et passage entre les pieds de la tour, qui prend les couleurs de vos échos |
 
 Vous choisissez aussi parmi trois voitures inventées pour le jeu (la Nocturne équilibrée, la Sillage rapide en ligne droite, la Pavé nerveuse), avec leur peinture, leur finition et la couleur de leurs néons.
 
@@ -99,7 +104,7 @@ src/
   conduite/         Physique de la voiture
   course/           Tours, chrono, échos, records, défi, partage, statistiques
   voiture/          Modèles, matériaux et apparence des échos
-  monde/            Tracés et décors des trois circuits, garage
+  monde/            Tracés et décors des quatre circuits, garage
   rendu/            Caméra, qualité d'image, textures
   effets/           Pluie, fumée, étincelles, nitro
   cinema/           Introduction et replay

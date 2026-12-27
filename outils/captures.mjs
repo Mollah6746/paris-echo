@@ -19,6 +19,8 @@ const VUES = {
   'naissance': { tour: 2, s: .4, hud: 1 },
   'naissance4': { tour: 5, s: .4, hud: 1, prudent: 1 },
   'tour5': { tour: 5, s: 26, hud: 1, prudent: 1 },
+  // Aperçu du lien : la tour entière à droite, la place du titre à gauche (circuit tour-eiffel)
+  'affiche': { tour: 5, s: 37.7, prudent: 1, net: 1, cam: [-1.5, 1.35, -4.5], cible: [2.6, 3.5, 12], champ: 44 },
   'frolement': { evenement: 'frolement', s: .22, hud: 1 },
   'serie2': { evenement: 'frolement', serie: 2, s: .2, hud: 1 },
   'serie4': { evenement: 'frolement', serie: 4, s: .2, hud: 1 },
@@ -73,6 +75,20 @@ try {
       document.getElementById('tableau').style.display = v.hud ? '' : 'none';
       document.getElementById('aide').style.display = 'none';
       j.cameraAuto = true;
+      const cadrer = () => {
+        if (!v.cam) return;
+        // Affiche : sans flou de vitesse
+        if (v.net) j.flou = 0;
+        const g = j.voiture.groupe, c = j.vue.camera;
+        j.cameraAuto = false;
+        c.position.copy(g.localToWorld(g.position.clone().set(...v.cam)));
+        c.up.set(0, 1, 0);
+        c.lookAt(g.localToWorld(g.position.clone().set(...v.cible)));
+        c.fov = v.champ;
+        c.updateProjectionMatrix();
+        c.updateMatrixWorld();
+        j.avancer(.034);
+      };
       j.voiture.phares = j.voiture.neons = 1;
       if (v.etape) {
         if (['arrivee', 'replay', 'resultats'].includes(v.etape)) {
@@ -102,6 +118,7 @@ try {
         c.evenements.push = push;
         if (v.serie) c.evenements.push({ type: 'frolement', echo: c.echos.reduce((a, b) => a.jeu < b.jeu ? a : b), serie: v.serie });
         j.avancer(v.s);
+        cadrer();
         return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
       }
       j.automatique = !!v.auto;
@@ -116,17 +133,7 @@ try {
       const nitro = v.force?.nitro;
       if (nitro) { j.automatique = false; j.commandes = () => ({ ...neutre, gaz: 1, nitro: true }); }
       j.avancer(v.t);
-      if (v.cam) {
-        const g = j.voiture.groupe, c = j.vue.camera;
-        j.cameraAuto = false;
-        c.position.copy(g.localToWorld(g.position.clone().set(...v.cam)));
-        c.up.set(0, 1, 0);
-        c.lookAt(g.localToWorld(g.position.clone().set(...v.cible)));
-        c.fov = v.champ;
-        c.updateProjectionMatrix();
-        c.updateMatrixWorld();
-        j.avancer(.034);
-      }
+      cadrer();
       return new Promise((r) => requestAnimationFrame(() => { j.dessiner(0); requestAnimationFrame(r); }));
     }, vue);
     await new Promise((r) => setTimeout(r, vue.etape ? 900 : 250)); // fondus de l'interface
