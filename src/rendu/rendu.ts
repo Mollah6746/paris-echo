@@ -43,13 +43,27 @@ const finale = () => new ShaderMaterial({
   uniforms: {
     scene: { value: null }, halo: { value: null }, zone: { value: 1 }, bloom: { value: CONFIG.rendu.bloomForce },
     exposition: { value: CONFIG.rendu.exposition }, vignettage: { value: CONFIG.rendu.vignettage }, temps: { value: 0 }, format: { value: 1 },
-    flou: { value: 0 }, fuite: { value: new Vector2(.5, .55) }, onde: { value: 0 }, forceOnde: { value: 1 }, epicentre: { value: new Vector2(.5, .35) }, texel: { value: new Vector2() },
+    flou: { value: 0 }, fuite: { value: new Vector2(.5, .55) }, onde: { value: 0 }, forceOnde: { value: 1 }, epicentre: { value: new Vector2(.5, .35) }, lisse: { value: 0 }, texel: { value: new Vector2() },
   },
   vertexShader: SOMMET,
   fragmentShader: /* glsl */ `
-    varying vec2 q; uniform sampler2D scene, halo; uniform float zone, bloom, exposition, vignettage, temps, format, flou, onde, forceOnde;
+    varying vec2 q; uniform sampler2D scene, halo; uniform float zone, bloom, exposition, vignettage, temps, format, flou, lisse, onde, forceOnde;
     uniform vec2 fuite, epicentre, texel;
     vec3 lire(vec2 p) { return min(texture2D(scene, clamp(p, vec2(0.), 1. - texel) * zone).rgb, vec3(40.)); }
+    float clarte(vec3 c) { float l = dot(c, vec3(.3, .6, .1)); return l / (l + .25); }
+    /** Bords adoucis sans anticrénelage matériel : on moyenne le long du contour, jamais en travers. */
+    vec3 adoucir(vec2 p, vec3 c) {
+      vec2 k = texel / zone * .75;
+      vec3 a = lire(p + vec2(-k.x, -k.y)), b = lire(p + vec2(k.x, -k.y)), d = lire(p + vec2(-k.x, k.y)), f = lire(p + k);
+      float la = clarte(a), lb = clarte(b), ld = clarte(d), lf = clarte(f), lc = clarte(c);
+      float bas = min(lc, min(min(la, lb), min(ld, lf))), haut = max(lc, max(max(la, lb), max(ld, lf)));
+      if (haut - bas < max(.03, haut * .12)) return c;
+      vec2 v = vec2(ld + lf - la - lb, la + ld - lb - lf);
+      v = clamp(v / (min(abs(v.x), abs(v.y)) + .02), -4., 4.) * texel / zone;
+      vec3 r = .5 * (lire(p - v * .167) + lire(p + v * .167)), s = r * .5 + .25 * (lire(p - v * .5) + lire(p + v * .5));
+      float ls = clarte(s);
+      return ls < bas || ls > haut ? r : s;
+    }
     vec3 film(vec3 x) {
       // Courbe ACES ajustée (Stephen Hill)
       const mat3 e = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777);
@@ -76,7 +90,7 @@ const finale = () => new ShaderMaterial({
         c = vec3(0.);
         for (int i = 0; i < 8; i++) c += lire(p - v * f * (float(i) + g) / 8.);
         c /= 8.;
-      } else c = lire(p);
+      } else { c = lire(p); if (lisse > .5) c = adoucir(p, c); }
       c += texture2D(halo, p).rgb * bloom;
       c += vec3(.10, .35, .55) * anneau * .35;
       c *= exposition;
@@ -159,22 +173,24 @@ export class Rendu {
     this.redimensionner(innerWidth, innerHeight);
   }
 
+  private get reduite() { const Q = CONFIG.qualites; return this.qualite === Q.basse || this.qualite === Q.eco; }
+
   /** Tient la cadence : d'abord la qualité, ensuite la définition, par petits pas. */
   surveiller(dt: number) {
     if (!this.adaptatif || dt > 0.3) return;
     this.moyenne += (dt - this.moyenne) * Math.min(1, dt * 2.5);
     if (this.onQualite) {
-      const R = CONFIG.rendu, basse = this.qualite === CONFIG.qualites.basse;
-      this.lent = !basse && this.moyenne > 1 / R.ipsMin ? this.lent + dt : 0;
-      if (this.lent > R.delaiBaisse) { this.onQualite('basse'); return; }
+      const R = CONFIG.rendu, Q = CONFIG.qualites, eco = this.qualite === Q.eco, basse = this.reduite;
+      this.lent = !eco && this.moyenne > 1 / R.ipsMin ? this.lent + dt : 0;
+      if (this.lent > R.delaiBaisse) { this.onQualite(basse || this.moyenne > 1 / R.ipsEco ? 'eco' : 'basse'); return; }
       this.libre = basse && this.remontees > 0 && this.echelle === 1 && this.tempsGpu > 0 && this.tempsGpu < R.gpuLibre && this.moyenne < 1 / 57 ? this.libre + dt : 0;
       if (this.libre > R.delaiHausse) { this.remontees--; this.onQualite('moyenne'); return; }
     }
     if (++this.images < 45) return;
     const R = CONFIG.rendu, min = this.qualite.echelleMin;
     let pas = 0;
-    // Trop lent même en qualité basse : on réduit, quelle qu'en soit la cause.
-    if (this.moyenne > 1 / R.ipsMin && this.qualite === CONFIG.qualites.basse) pas = -0.05;
+    // Trop lent même en qualité réduite : on réduit, quelle qu'en soit la cause.
+    if (this.moyenne > 1 / R.ipsMin && this.reduite) pas = -0.05;
     else if (this.tempsGpu > 0) pas = this.tempsGpu > R.gpuMax ? -0.05 : this.tempsGpu < R.gpuConfort && this.moyenne < R.imageMax ? 0.05 : 0;
     else if (this.moyenne > R.imageMax) pas = -0.05;
     if (!pas) return;
@@ -223,6 +239,7 @@ export class Rendu {
     u.forceOnde.value = this.forceOnde;
     u.onde.value = this.onde < 1 ? this.onde : 0;
     u.flou.value = this.qualite.flou ? vitesse * CONFIG.rendu.flouVitesse : 0;
+    u.lisse.value = this.qualite.anticrenelage ? 0 : 1;
     u.temps.value = (u.temps.value + dt * 60) % 997;
     g.setRenderTarget(null);
     this.finir.render(g);

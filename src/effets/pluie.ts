@@ -8,7 +8,7 @@ import { SEINE } from '../monde/piste';
 /** Pluie fine, entièrement animée par le GPU, dans une boîte qui suit la caméra. */
 export class Pluie {
   readonly maillage: Mesh;
-  private readonly u = { centre: { value: new Vector3() }, chute: { value: new Vector3() }, trait: { value: new Vector3() }, force: { value: CONFIG.ambiance.pluie } };
+  private readonly u = { centre: { value: new Vector3() }, chute: { value: new Vector3() }, trait: { value: new Vector3() }, force: { value: CONFIG.ambiance.pluie }, finesse: { value: 1 } };
 
   constructor(private readonly maximum: number) {
     const n = maximum;
@@ -20,7 +20,7 @@ export class Pluie {
     this.maillage = new Mesh(g, materiau({
       transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2, uniforms: this.u,
       vertexShader: /* glsl */ `
-        attribute vec3 graine; uniform vec3 centre, chute, trait; uniform float force, quai, abri; varying float a; varying vec3 c; varying vec2 q;
+        attribute vec3 graine; uniform vec3 centre, chute, trait; uniform float force, finesse, quai, abri; varying float a; varying vec3 c; varying vec2 q;
         void main() {
           const vec3 T = vec3(26., 11., 26.);
           vec3 p = mod(graine * T + chute - centre, T) - T * .5 + centre;
@@ -31,7 +31,7 @@ export class Pluie {
           vec4 m = mix(b, h, position.y + .5);
           float prof = max(-h.z, .1);
           // Épaisseur constante à l'écran : la pluie reste fine, sans scintiller au loin.
-          m.xy += vec2(-d.y, d.x) * position.x * max(.0045, prof * .0011);
+          m.xy += vec2(-d.y, d.x) * position.x * max(.0045, prof * .0011 * finesse);
           q = position.xy * 2.;
           vec3 L = lumiere(p.xz);
           c = vec3(.055, .070, .13) + L * .30 * smoothstep(-1., 6., yp);
@@ -46,6 +46,8 @@ export class Pluie {
     this.maillage.renderOrder = 7;
   }
 
+  /** Largeur minimale d’une goutte, en pixels de la définition pleine : sous un pixel calculé, elle se hacherait. */
+  set finesse(k: number) { this.u.finesse.value = k; }
   set nombre(n: number) { (this.maillage.geometry as InstancedBufferGeometry).instanceCount = Math.min(n, this.maximum); }
 
   mettreAJour(camera: PerspectiveCamera, v: Pick<Vehicule, 'vitesse' | 'trajectoire'>, dt: number) {

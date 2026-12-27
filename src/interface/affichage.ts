@@ -34,6 +34,7 @@ export class Affichage {
   private readonly alerteTexte = new Texte(el('alerte-texte'));
   private readonly aspiration = el('aspiration');
   private readonly jauge = el('aspiration-niveau');
+  private readonly nomAspiration = el('aspiration-nom');
   private readonly recompense = el('recompense');
   private readonly serie = new Texte(el('serie'));
   private readonly message = el('message');
@@ -113,6 +114,9 @@ export class Affichage {
     }
     this.aspiration.classList.toggle('visible', v.aspiration > .04);
     this.jauge.style.transform = `scaleX(${v.aspiration.toFixed(2)})`;
+    const nom = c.elan > 0 ? 'Élan' : 'Aspiration';
+    if (this.nomAspiration.textContent !== nom) this.nomAspiration.textContent = nom;
+    this.aspiration.classList.toggle('elan', c.elan > 0);
     if (c.aspire) this.aspiration.style.setProperty('--c', hex(c.aspire.couleur));
     this.carte.mettreAJour(c, v, dt);
   }

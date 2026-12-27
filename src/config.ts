@@ -2,7 +2,7 @@
  * Tous les réglages du jeu, au même endroit.
  * Unités : mètres, secondes, radians. Une vitesse de 10 m/s = 36 km/h.
  */
-export type Qualite = 'basse' | 'moyenne' | 'haute';
+export type Qualite = 'eco' | 'basse' | 'moyenne' | 'haute';
 const deg = (d: number) => (d * Math.PI) / 180;
 
 export const CONFIG = {
@@ -123,9 +123,10 @@ export const CONFIG = {
      */
     frolement: { ecartMax: 1.95, tenue: 0.3, gains: [0.15, 0.21, 0.28, 0.36], dureeSerie: 8, delai: 1.2, ralenti: 0.34, dureeRalenti: 0.34 },
     /** Pleine force au contact, `forceLoin` en limite de portée. `nitro` : recharge par seconde dans le sillage. */
-    aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11, nitro: 0 },
+    aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11, nitro: 0, elan: 0, charge: 1 },
+    /** `elan` : doubler un écho après être resté `charge` secondes dans son sillage garde l’aspiration pleine pendant ce temps (s). */
     /** Voie rapide : sillage long et puissant, qui dure assez après le déboîtement pour finir de doubler. */
-    aspirationRapide: { min: 3.2, max: 110, forceLoin: 0.55, largeur: 1.9, ouverture: 0.022, vitesseMin: 20, montee: 0.8, descente: 2.6, vitesse: 0.23, acceleration: 19, nitro: 0.2 },
+    aspirationRapide: { min: 3.2, max: 110, forceLoin: 0.55, largeur: 1.9, ouverture: 0.022, vitesseMin: 20, montee: 0.8, descente: 2.6, vitesse: 0.25, acceleration: 20, nitro: 0.3, elan: 6, charge: 1 },
   },
 
   son: {
@@ -205,9 +206,11 @@ export const CONFIG = {
 
   /** echelleMin : plancher de définition ; en dessous, on perd des images plutôt que de la netteté. */
   qualites: {
-    basse: { densitePixelsMax: 0.85, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55 },
-    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1 },
-    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6 },
+    /** Pour un PC sur batterie : au plus 40 % du coût de la qualité moyenne (node outils/eco.mjs). Néons, route brillante et échos intacts. */
+    eco: { densitePixelsMax: 0.56, anticrenelage: 0, echelleMin: 0.8, flou: false, refletVoiture: false, pluie: 180, portee: 0.6, detail: 0.35, lampes: 2 },
+    basse: { densitePixelsMax: 0.85, anticrenelage: 0, echelleMin: 0.7, flou: false, refletVoiture: false, pluie: 350, portee: 0.8, detail: 0.55, lampes: 5 },
+    moyenne: { densitePixelsMax: 1, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 900, portee: 1, detail: 1, lampes: 5 },
+    haute: { densitePixelsMax: 1.5, anticrenelage: 4, echelleMin: 0.8, flou: true, refletVoiture: true, pluie: 1600, portee: 1.2, detail: 1.6, lampes: 5 },
   },
 
   rendu: {
@@ -220,8 +223,9 @@ export const CONFIG = {
     /** Durée GPU (ms) au-delà de laquelle la définition baisse, et en deçà de laquelle elle remonte. */
     gpuMax: 14.8,
     gpuConfort: 11.5,
-    /** Qualité automatique : sous cette cadence pendant `delaiBaisse` secondes, on passe en qualité basse. */
+    /** Qualité automatique : sous `ipsMin` pendant `delaiBaisse` secondes, on descend d’un cran (moyenne, basse, éco) ; sous `ipsEco`, droit en éco. */
     ipsMin: 45,
+    ipsEco: 32,
     /** Écran-titre sans aucun geste : au bout de ce délai (s), le jeu se met au ralenti pour laisser la machine tranquille. */
     delaiRepos: 40,
     delaiBaisse: 2,

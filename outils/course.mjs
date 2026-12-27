@@ -23,17 +23,18 @@ try {
     const tours = {}, tour = document.getElementById('tour'), ips = document.getElementById('ips'), ecran = document.getElementById('fin');
     let a = 0;
     const f = (b) => {
-      const t = (tours[document.body.dataset.etape === 'course' ? `tour ${tour.textContent}` : document.body.dataset.etape] ??= { d: [], etat: '' });
+      const t = (tours[document.body.dataset.etape === 'course' ? `tour ${tour.textContent}` : document.body.dataset.etape] ??= { d: [], etat: '', min: 999 });
       if (a) t.d.push(b - a);
       t.etat = ips.textContent;
+      t.min = Math.min(t.min, Math.round(window.jeu.rendu.echelle * window.jeu.rendu.qualite.densitePixelsMax * 100));
       a = b;
       if (ecran.hidden) requestAnimationFrame(f); else fin(tours);
     };
     requestAnimationFrame(f);
   }));
-  for (const [nom, { d, etat }] of Object.entries(r)) {
+  for (const [nom, { d, etat, min }] of Object.entries(r)) {
     const s = d.sort((x, y) => x - y), somme = s.reduce((x, y) => x + y);
-    console.log(`${nom} : ${(1000 * s.length / somme).toFixed(1)} images/s ; 99e centile ${s[Math.floor(s.length * .99)].toFixed(1)}, pire ${s.at(-1).toFixed(1)} ms ; ${s.filter((x) => x > 25).length} images longues sur ${s.length} | ${etat}`);
+    console.log(`${nom} : ${(1000 * s.length / somme).toFixed(1)} images/s ; 99e centile ${s[Math.floor(s.length * .99)].toFixed(1)}, pire ${s.at(-1).toFixed(1)} ms ; ${s.filter((x) => x > 25).length} images longues sur ${s.length} ; définition mini ${min} % | ${etat}`);
   }
   console.log(await page.$eval('#fin', (e) => e.innerText.replace(/\s+/g, ' ')));
   await page.click('#rejouer');

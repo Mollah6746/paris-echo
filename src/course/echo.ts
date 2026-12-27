@@ -28,6 +28,8 @@ export class Echo {
   pretFrolement = true;
   /** Vrai quand le joueur est à la bonne distance pour un frôlement : la bordure s'illumine. */
   proche = false;
+  /** Temps passé dans son sillage : assez long, il donne un élan au dépassement. */
+  sillage = 0;
   /** Durée du contact glissant en cours. */
   tempsGlisse = 0;
   dernierGlissement = -99;

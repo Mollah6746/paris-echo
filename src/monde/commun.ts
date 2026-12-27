@@ -31,6 +31,8 @@ export const COMMUN = {
   onde: { value: new Vector4() },
   ondeCouleur: { value: new Color() },
   autoCap: { value: new Vector2(0, 1) },
+  /** Reflets de lampadaires calculés sur la route ; sous 3, les impacts de pluie dans les flaques s’arrêtent aussi. */
+  nbLampes: { value: CONFIG.ambiance.lampesReflechies as number },
   lampes: { value: Array.from({ length: CONFIG.ambiance.lampesReflechies }, () => new Vector4()) },
 } satisfies Record<string, IUniform>;
 

@@ -14,6 +14,7 @@ export type Evenement =
   /** Contact léger, flanc contre flanc. */
   | { type: 'glissement'; echo: Echo }
   | { type: 'frolement'; echo: Echo; serie: number }
+  | { type: 'elan'; echo: Echo }
   | { type: 'fin' };
 
 /** De quoi rejouer le dernier tour : la voiture, l'âge des échos à son début et ses moments forts. */
@@ -53,6 +54,8 @@ export class Course {
   contresens = false;
   /** Écho dont on prend l'aspiration. */
   aspire: Echo | null = null;
+  /** Secondes d’aspiration pleine encore dues, après avoir doublé un écho depuis son sillage. */
+  elan = 0;
   /** Lus puis vidés par l'affichage, à chaque image. */
   readonly evenements: Evenement[] = [];
   /** Distance signée parcourue depuis la ligne ; reculer la fait diminuer. */
@@ -80,6 +83,7 @@ export class Course {
     this.temps = this.frolements = this.chocs = this.serie = this.meilleureSerie = this.finSerie = this.horloge = 0;
     this.tours.length = this.echos.length = this.evenements.length = 0;
     this.aspire = null;
+    this.elan = 0;
     this.contresens = false;
     this.dernierTour = null;
     this.ages = [];
@@ -213,7 +217,16 @@ export class Course {
       }
     }
     this.aspire = aspire;
-    const vise = aspire ? melanger(1, A.forceLoin, aspire.distance / A.max) : 0;
+    this.elan = v.vitesse > A.vitesseMin ? Math.max(0, this.elan - dt) : 0;
+    if (A.elan) for (const e of this.echos) {
+      if (e === aspire) e.sillage = Math.min(A.charge, e.sillage + dt);
+      else if (e.solide && e.sillage >= A.charge * .8 && e.distance < -.5 && e.distance > -12) {
+        this.elan = A.elan;
+        e.sillage = 0;
+        this.evenements.push({ type: 'elan', echo: e });
+      } else if (Math.abs(e.distance) > A.min) e.sillage = Math.max(0, e.sillage - dt * .25);
+    }
+    const vise = this.elan > 0 ? 1 : aspire ? melanger(1, A.forceLoin, aspire.distance / A.max) : 0;
     v.aspiration = avancerVers(v.aspiration, vise, vise > v.aspiration ? dt / A.montee : dt / A.descente);
     if (aspire && A.nitro && !v.nitroActive) v.nitro = Math.min(1, v.nitro + A.nitro * v.aspiration * dt);
     if (this.serie && this.horloge > this.finSerie) this.serie = 0;
@@ -246,7 +259,7 @@ export class Course {
     const perte = Math.min(borner(C.perteMin + Math.abs(relative) * C.partRelative, C.perteMin, C.perteMax), v.vitesse * .5);
     v.vitesse -= perte;
     v.trajectoire = angle(v.trajectoire - Math.sign(e.gauche || 1) * C.deviation);
-    v.relance = v.aspiration = 0;
+    v.relance = v.aspiration = this.elan = 0;
     e.solide = false;
     e.traversableJusqua = e.age + CONFIG.echos.graceChoc;
     this.chocs++;

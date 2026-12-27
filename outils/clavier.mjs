@@ -1,5 +1,5 @@
 // Essai au clavier, dans la vraie boucle du jeu : titre, introduction, son, arrivée, replay, départ, nitro, replacement, marche arrière, pause, recommencer.
-//   node outils/clavier.mjs [course|circuits]     (sans argument : les deux parties)
+//   node outils/clavier.mjs [course|circuits|qualite]     (sans argument : tout)
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
@@ -32,7 +32,7 @@ try {
   verifier('écran-titre, sans son avant une touche', await etape() === 'titre' && await p.evaluate(() => !window.jeu.son.contexte), await etape());
   const circuit = () => p.evaluate(() => [document.body.dataset.etape, window.jeu.piste.definition.cle, document.querySelector('.circuit[aria-pressed=true] strong').textContent, localStorage.getItem('paris-echo:circuit')]);
   let c;
-  if (partie !== 'circuits') {
+  if (!partie || partie === 'course') {
   await clavier.press('ArrowRight'); await attendre(2500);
   c = await circuit();
   verifier('une flèche choisit Montmartre sans quitter le titre', c[0] === 'titre' && c[1] === 'montmartre' && c[2] === 'Montmartre' && c[3] === 'montmartre', c);
@@ -82,7 +82,7 @@ try {
   verifier('Recommencer remet tout à zéro', !e.pause && e.chrono === 0 && e.tour === '1/5', e);
   }
   // Montmartre : sa course et ses temps à lui
-  if (partie !== 'course') {
+  if (!partie || partie === 'circuits') {
   const finir = () => p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; j.passerA('resultats'); });
   if (partie) { await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course'); await finir(); await attendre(300); await p.click('#menu'); await attendre(300); }
   else { await p.click('canvas'); await clavier.press('Escape'); await attendre(200); await p.click('#menu-pause'); await attendre(300); }
@@ -97,6 +97,33 @@ try {
   const lieu = async (d) => { await p.evaluate((x) => { const j = window.jeu; j.replacer(x, 0); j.vehicule.vitesse = 60; }, d); await clavier.down('KeyW'); await attendre(900); const x = { resonance: await p.evaluate(() => +window.jeu.son.resonance.gain.value.toFixed(2)), ...await niveau(500) }; await clavier.up('KeyW'); return x; };
   const dehors = await lieu(80), tunnel = await lieu(690);
   verifier('le moteur résonne en tunnel et seulement là, sans saturer', dehors.resonance < .05 && tunnel.resonance > 1 && tunnel.crete < 1, { dehors, tunnel });
+  }
+  // Qualité : menu pause, mémoire, et passage automatique quand la cadence reste basse
+  if (!partie || partie === 'qualite') {
+  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  await p.evaluate(() => localStorage.removeItem('paris-echo:qualite'));
+  await p.goto(adresse); await pret();
+  const etat = () => p.evaluate(() => ({ qualite: window.jeu.qualite, choix: document.querySelector('#qualites [aria-pressed=true]').textContent, garde: localStorage.getItem('paris-echo:qualite'), toile: window.jeu.rendu.gl.domElement.width }));
+  // Cadence imposée à la surveillance, sans attendre que la machine fatigue
+  const cadence = (ips, s) => p.evaluate(([f, d]) => { const R = window.jeu.rendu; for (let i = 0; i < f * d; i++) R.surveiller(1 / f); return window.jeu.qualite; }, [ips, s]);
+  const q = [];
+  await p.evaluate(() => { window.jeu.rendu.onQualite('moyenne'); });
+  q.push(await cadence(18, 1.5), await cadence(18, 3));
+  await p.evaluate(() => { window.jeu.rendu.onQualite('moyenne'); });
+  q.push(await cadence(40, 4), await cadence(40, 4));
+  verifier('à 18 images/s, passe seul en Éco ; à 40, en Basse puis en Éco', q.join() === 'moyenne,eco,basse,eco', q);
+  await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
+  await clavier.press('Escape'); await attendre(300);
+  await p.screenshot({ path: 'captures/pause.png' });
+  await p.click('[data-qualite=haute]'); await attendre(300); const haute = await etat();
+  await p.click('[data-qualite=eco]'); await attendre(300); const eco = await etat();
+  verifier('le menu pause change la qualité', haute.qualite === 'haute' && eco.qualite === 'eco' && eco.choix === 'Éco' && eco.toile < 1280 * .6, { haute, eco });
+  verifier('un choix manuel ne bouge plus tout seul', await cadence(60, 25) === 'eco', (await etat()).qualite);
+  await p.goto(adresse); await pret(); let e = await etat();
+  verifier('le choix est gardé au rechargement', e.qualite === 'eco' && e.choix === 'Éco', e);
+  await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course'); await clavier.press('Escape'); await attendre(300);
+  await p.click('[data-qualite=auto]'); await attendre(300); e = await etat();
+  verifier('Auto repart de la qualité moyenne', e.qualite === 'moyenne' && e.choix === 'Auto' && e.garde === 'auto', e);
   }
   verifier('aucune erreur dans la console', !erreurs.length, erreurs);
 } finally { await nav.close(); await serveur.close(); }

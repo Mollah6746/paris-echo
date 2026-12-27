@@ -20,7 +20,7 @@
       <div id="message"><strong id="message-titre"></strong><span id="message-texte"></span></div>
       <div id="recompense"><strong>+NITRO</strong><span id="serie"></span></div>
       <p id="contresens">Contresens</p>
-      <div id="aspiration"><span>Aspiration</span><div class="jauge"><i id="aspiration-niveau"></i></div></div>
+      <div id="aspiration"><span id="aspiration-nom">Aspiration</span><div class="jauge"><i id="aspiration-niveau"></i></div></div>
       <div id="alerte"><svg viewBox="0 0 60 26" aria-hidden="true"><path d="M4 22 30 5l26 17" /></svg><span>Écho derrière</span><strong id="alerte-texte"></strong></div>
       <div id="drift"><span>Drift</span><strong id="drift-valeur"></strong></div>
       <div id="compteur">
@@ -48,6 +48,10 @@
         <div class="volumes">
           <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
           <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
+        </div>
+        <div id="qualites" role="group" aria-label="Qualité de l’image">
+          <span>Qualité</span><button type="button" data-qualite="auto">Auto</button><button type="button" data-qualite="eco">Éco</button><button type="button" data-qualite="basse">Basse</button><button type="button" data-qualite="moyenne">Moyenne</button><button type="button" data-qualite="haute">Haute</button>
+          <p id="qualite-aide"></p>
         </div>
         <button id="couper" class="discret" type="button">Couper le son (M)</button>
       </div>

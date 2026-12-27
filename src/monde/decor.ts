@@ -56,7 +56,7 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
     vertexShader: (tunnels ? 'attribute vec3 rail; varying vec2 vT; ' : '') + 'varying vec2 vS; varying vec3 vM; varying float vD; void main() { vS = uv; vM = position; ' + (tunnels ? 'vT = rail.yz; ' : '') + 'vec4 m = viewMatrix * monter(vec4(position, 1.)); vD = -m.z; gl_Position = projeterSol(m); }',
     fragmentShader: (tunnels ? GLSL_TUNNEL + 'varying vec2 vT;' : '') + /* glsl */ `
       varying vec2 vS; varying vec3 vM; varying float vD;
-      uniform sampler2D grain, flaques; uniform vec4 lampes[${N}]; uniform vec3 auto; uniform vec2 autoCap, poupe;
+      uniform sampler2D grain, flaques; uniform vec4 lampes[${N}]; uniform float nbLampes; uniform vec3 auto; uniform vec2 autoCap, poupe;
       void main() {
         vec3 V = normalize(oeil - vM);
         float nappe = texture2D(flaques, vM.xz * .021).r * .65 + texture2D(flaques, vM.zx * .067).r * .35;
@@ -87,7 +87,7 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
         vec2 bombe = pq * pq * pq * 4.2 + (vec2(pr, hash(vec3(pk, 7.))) - .5) * .16;
         rel = rel * .6 + (cu * bombe.x + vec2(-cu.y, cu.x) * bombe.y) * pres * mix(1., .38, eau);` : ''}
         // Impacts de pluie : petits cercles dans les flaques proches
-        if (vD < 16. && eau > .2${tunnels ? ' && T < .5' : ''}) {
+        if (nbLampes > 2.5 && vD < 16. && eau > .2${tunnels ? ' && T < .5' : ''}) {
           vec2 q = vM.xz * 2.4, k = floor(q);
           float h = hash(vec3(k, 1.)), t = fract(temps * 1.3 + h * 7.);
           vec2 c = fract(q) - .5 - (vec2(h, hash(vec3(k, 2.))) - .5) * .4;
@@ -102,6 +102,7 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
         float ru = mix(.36, .13, eau), a2 = ru * ru * ru * ru, nv = max(dot(N, V), .02);
         float spec = 0.;
         for (int i = 0; i < ${N}; i++) {
+          if (float(i) >= nbLampes) break;
           vec3 l = lampes[i].xyz - vM;
           float d2 = dot(l, l); l *= inversesqrt(d2);
           vec3 H = normalize(l + V);
@@ -565,7 +566,7 @@ export class Decor {
     for (let k = n; k < l.length; k++) l[k].d = 1e9;
     l.sort((a, b) => a.d - b.d);
     // L'intensité s'annule au rang suivant : un reflet change de lampe sans clignoter.
-    const lampes = COMMUN.lampes.value, limite = Math.min(l[lampes.length]?.d ?? 95, 95);
+    const lampes = COMMUN.lampes.value, limite = Math.min(l[COMMUN.nbLampes.value]?.d ?? 95, 95);
     lampes.forEach((v, i) => {
       const s = l[i];
       if (s && s.d < 95) v.set(s.p.x, s.p.y, s.p.z, Math.min(1, Math.max(0, (limite - s.d) / 14)));

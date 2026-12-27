@@ -4,25 +4,44 @@ import { ChoixCircuit } from './interface/circuits';
 import { Jeu } from './jeu';
 import { CIRCUITS } from './monde/piste';
 
-const CLE_CIRCUIT = 'paris-echo:circuit';
+const CLE_CIRCUIT = 'paris-echo:circuit', CLE_QUALITE = 'paris-echo:qualite';
+const NOMS: Record<Qualite, string> = { eco: 'Éco', basse: 'Basse', moyenne: 'Moyenne', haute: 'Haute' };
+const estQualite = (q: string | null): q is Qualite => !!q && Object.hasOwn(CONFIG.qualites, q);
 
 const el = (id: string) => document.getElementById(id)!;
 
 function demarrer() {
   const options = new URLSearchParams(location.search);
-  const demandee = options.get('qualite') ?? '';
   let dernier: string | null = options.get('circuit');
+  // Qualité : l'adresse d'abord, puis le choix du menu pause ; sinon elle s'adapte à la machine.
+  let choisie: string | null = options.get('qualite');
+  try { choisie ??= localStorage.getItem(CLE_QUALITE); } catch { /* stockage refusé */ }
   try { dernier ??= localStorage.getItem(CLE_CIRCUIT); } catch { /* stockage refusé */ }
-  const jeu = new Jeu(el('jeu'), demandee in CONFIG.qualites ? demandee as Qualite : 'moyenne', CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
+  const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : 'moyenne', CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
   const clavier = new Clavier();
   const compteur = options.has('ips') ? el('ips') : null;
   if (compteur) compteur.hidden = false;
-  // Qualité choisie dans l'adresse : on la respecte. Sinon, elle s'adapte à la machine.
-  if (!(demandee in CONFIG.qualites)) {
-    jeu.rendu.onQualite = (q) => jeu.changerQualite(q);
-    type Batterie = EventTarget & { charging: boolean };
-    void (navigator as unknown as { getBattery?: () => Promise<Batterie> }).getBattery?.().then((b) => b.addEventListener('chargingchange', () => { if (b.charging) jeu.rendu.remontees = 1; }));
-  }
+  let imagesPause = 0;
+  const boutons = [...document.querySelectorAll<HTMLButtonElement>('#qualites button')];
+  const montrerQualite = () => {
+    const auto = !!jeu.rendu.onQualite;
+    for (const b of boutons) b.setAttribute('aria-pressed', String(b.dataset.qualite === (auto ? 'auto' : jeu.qualite)));
+    el('qualite-aide').textContent = auto ? `S’adapte à votre machine. En ce moment : ${NOMS[jeu.qualite]}.` : jeu.qualite === 'eco' ? 'Conseillée sur batterie.' : '';
+  };
+  const changerQualite = (q: Qualite) => { if (q !== jeu.qualite) jeu.changerQualite(q); imagesPause = 0; montrerQualite(); };
+  const automatique = () => { jeu.rendu.onQualite = changerQualite; };
+  if (!estQualite(choisie)) automatique();
+  montrerQualite();
+  for (const b of boutons) b.addEventListener('click', () => {
+    const q = b.dataset.qualite!;
+    if (estQualite(q)) { jeu.rendu.onQualite = null; changerQualite(q); } else { automatique(); jeu.rendu.remontees = 1; changerQualite('moyenne'); }
+    try { localStorage.setItem(CLE_QUALITE, q); } catch { /* stockage refusé */ }
+  });
+  // Chargeur rebranché : en automatique, on retente aussitôt la qualité moyenne.
+  type Batterie = EventTarget & { charging: boolean };
+  void (navigator as unknown as { getBattery?: () => Promise<Batterie> }).getBattery?.().then((b) => b.addEventListener('chargingchange', () => {
+    if (b.charging && jeu.rendu.onQualite) { jeu.rendu.remontees = 1; changerQualite('moyenne'); }
+  }));
   let images = 0, depuis = performance.now();
   jeu.commandes = () => clavier.lire();
   jeu.demo.prudent = options.get('auto') === 'peloton';
@@ -71,7 +90,7 @@ function demarrer() {
   // Fenêtre à l'arrière-plan : on met en pause, et on laisse le processeur graphique tranquille.
   addEventListener('blur', () => { if (!jeu.automatique && enCourse()) pause(true); });
   // Écran-titre ou résultats laissés ouverts sans rien toucher : 10 images/s suffisent, la machine se repose.
-  let imagesPause = 0, prochaine = 0, dernierGeste = performance.now();
+  let prochaine = 0, dernierGeste = performance.now();
   for (const g of ['keydown', 'pointerdown', 'pointermove', 'focus']) addEventListener(g, () => { dernierGeste = performance.now(); });
   const repos = (t: number) => !jeu.automatique && !enCourse() && t - dernierGeste > CONFIG.rendu.delaiRepos * 1000;
   addEventListener('resize', () => { imagesPause = 0; });
@@ -95,7 +114,7 @@ function demarrer() {
     jeu.dessiner(enPause ? 0 : dt);
     images++;
     if (compteur && t - depuis > 500) {
-      compteur.textContent = `${Math.round((images * 1000) / (t - depuis))} images/s, GPU ${jeu.rendu.tempsGpu.toFixed(1)} ms, définition ${Math.round(jeu.rendu.echelle * jeu.rendu.qualite.densitePixelsMax * 100)} %, qualité ${jeu.qualite}`;
+      compteur.textContent = `${Math.round((images * 1000) / (t - depuis))} images/s, GPU ${jeu.rendu.tempsGpu.toFixed(1)} ms, définition ${Math.round(jeu.rendu.echelle * jeu.rendu.qualite.densitePixelsMax * 100)} %, qualité ${NOMS[jeu.qualite].toLowerCase()}`;
       images = 0; depuis = t;
     }
   };

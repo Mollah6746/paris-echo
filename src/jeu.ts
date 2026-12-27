@@ -143,7 +143,9 @@ export class Jeu {
   private appliquerQualite() {
     const q = this.rendu.qualite;
     this.pluie.nombre = q.pluie;
+    this.pluie.finesse = Math.max(1, .95 / q.densitePixelsMax);
     this.voiture.refletVisible = this.echos.refletVisible = q.refletVoiture;
+    COMMUN.nbLampes.value = q.lampes;
     DETAIL.portee = q.portee;
     DETAIL.loin = q.detail;
   }
@@ -279,6 +281,8 @@ export class Jeu {
       } else if (e.type === 'glissement') {
         this.effets.frotter(v, e.echo);
         this.son.frottement(-Math.sign(e.echo.gauche) || 1);
+      } else if (e.type === 'elan') {
+        this.rendu.declencherOnde(.5);
       } else if (e.type === 'fin') {
         this.son.arrivee();
         this.passerA('arrivee');
