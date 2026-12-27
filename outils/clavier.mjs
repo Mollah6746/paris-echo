@@ -97,6 +97,19 @@ try {
   const lieu = async (d) => { await p.evaluate((x) => { const j = window.jeu; j.replacer(x, 0); j.vehicule.vitesse = 60; }, d); await clavier.down('KeyW'); await attendre(900); const x = { resonance: await p.evaluate(() => +window.jeu.son.resonance.gain.value.toFixed(2)), ...await niveau(500) }; await clavier.up('KeyW'); return x; };
   const dehors = await lieu(80), tunnel = await lieu(690);
   verifier('le moteur résonne en tunnel et seulement là, sans saturer', dehors.resonance < .05 && tunnel.resonance > 1 && tunnel.crete < 1, { dehors, tunnel });
+  // Tour Eiffel : quatrième carte, onde à chaque naissance (douce avec l'option de confort), feu d'artifice à l'arrivée
+  await clavier.press('Escape'); await attendre(200); await p.click('#menu-pause'); await attendre(300);
+  await p.click('.circuit:nth-child(4)'); await p.waitForFunction(() => window.jeu.piste.definition.cle === 'tour-eiffel', { timeout: 30000 });
+  await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
+  const ondes = await p.evaluate(async () => {
+    const { LUEUR } = await import('/src/monde/tour.ts'), { CONFORT } = await import('/src/coeur/confort.ts'), j = window.jeu, o = LUEUR.ondeTour.value, avant = CONFORT.calme, r = {};
+    for (const calme of [false, true]) { CONFORT.calme = calme; j.decor.naitre(0xff1a1a); r[calme ? 'douce' : 'vive'] = { force: o.y, largeur: o.z }; }
+    CONFORT.calme = avant; j.decor.naitre(0xff1a1a); const bas = o.x; for (let i = 0; i < 60; i++) j.decor.animer(1 / 60, 1 / 60, 1); r.monte = o.x > bas + 50; o.y = 0; return r;
+  });
+  verifier('une onde monte dans la tour, adoucie par l’option de confort', ondes.monte && ondes.douce.force < ondes.vive.force * .3 && ondes.douce.largeur > ondes.vive.largeur * 3, ondes);
+  await finir(); await attendre(300); await p.click('#menu'); await attendre(400);
+  c = await p.evaluate(() => document.querySelector('.circuit:nth-child(4) b').textContent);
+  verifier('le meilleur temps de la tour est gardé sur sa carte', c !== '–', c);
   }
   // Qualité : menu pause, mémoire, et passage automatique quand la cadence reste basse
   if (!partie || partie === 'qualite') {

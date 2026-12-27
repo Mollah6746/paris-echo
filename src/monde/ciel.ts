@@ -2,6 +2,9 @@ import { BackSide, BoxGeometry, CanvasTexture, Color, CylinderGeometry, Group, H
 import { CONFIG } from '../config';
 import { hasard } from '../coeur/maths';
 
+/** 1 quand la vraie tour est dans le décor : celle de l'horizon s'efface. */
+export const FOND = { sansTour: { value: 0 } };
+
 /** Silhouette de Paris : toits, cheminées, dômes et tours inventées ou stylisées, noyés dans la brume. */
 function silhouettes(anisotropie: number) {
   const L = 4096, H = 512, sol = 500;
@@ -138,9 +141,9 @@ export function creerCiel(rendu: WebGLRenderer, anisotropie: number) {
   // Peints en dernier : seuls les pixels encore vides sont calculés.
   voute.renderOrder = .4;
   const ville = new Mesh(new CylinderGeometry(100, 100, 36, 64, 1, true), new ShaderMaterial({
-    side: BackSide, depthWrite: false, uniforms: { t: { value: silhouettes(anisotropie) }, ciel: { value: cible.texture } },
+    side: BackSide, depthWrite: false, uniforms: { t: { value: silhouettes(anisotropie) }, ciel: { value: cible.texture }, ...FOND },
     vertexShader: 'varying vec2 q; void main() { q = uv; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * (position + vec3(0., 17.6, 0.)), 1.); gl_Position.z = gl_Position.w * .99998; }',
-    fragmentShader: 'varying vec2 q; uniform sampler2D t; void main() { vec4 c = texture2D(t, vec2(q.x * 2. - .361, q.y)); if (c.a < .4) discard; gl_FragColor = vec4(c.rgb * .85, 1.); }',
+    fragmentShader: 'varying vec2 q; uniform sampler2D t; uniform float sansTour; void main() { float x = fract(q.x * 2. - .361); if (sansTour > .5 && abs(x - .5249) < .021) x += .062; vec4 c = textureGrad(t, vec2(x, q.y), dFdx(vec2(q.x * 2., q.y)), dFdy(vec2(q.x * 2., q.y))); if (c.a < .4) discard; gl_FragColor = vec4(c.rgb * .85, 1.); }',
   }));
   ville.renderOrder = .3;
   voute.frustumCulled = ville.frustumCulled = false;

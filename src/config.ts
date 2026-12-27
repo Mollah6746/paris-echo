@@ -186,6 +186,19 @@ export const CONFIG = {
     rapide: { champ: 5, hauteur: -0.22, flou: 1.4 },
   },
 
+  /** Circuit de la tour. */
+  tour: {
+    /** Champ élargi : la tour reste plus longtemps dans l'image. */
+    camera: { champ: 5, hauteur: 0 },
+    /** Distance où les fers en volume remplacent la version simplifiée (m, multipliée par le détail de la qualité). */
+    distanceDetail: 230,
+    /** Montée d'une onde, en secondes ; plus lente et plus douce avec l'option de confort. */
+    onde: { duree: 2.6, dureeCalme: 6 },
+    /** Part des couleurs d'échos dans l'éclairage, selon leur nombre. */
+    partEchos: [0, 0.22, 0.36, 0.5, 0.95],
+    artifice: { bouquets: 12, intervalle: 0.75 },
+  },
+
   /** Couleurs : nuit bleue, lampadaires ambrés, accents cyan et magenta. */
   palette: {
     nuit: 0x060b1f,
@@ -239,11 +252,11 @@ export const CONFIG = {
     cle: 'paris-echo:defi',
     joursGardes: 400,
     objectifs: {
-      temps: { titre: 'Course à finir en moins de', paliers: { 'Piste d’essai': [165, 150, 140], montmartre: [170, 153, 142], peripherique: [235, 214, 201] } },
-      tour: { titre: 'Un tour en moins de', paliers: { 'Piste d’essai': [31, 28.6, 27.4], montmartre: [31.5, 29.2, 27.8], peripherique: [44, 40.5, 38.5] } },
+      temps: { titre: 'Course à finir en moins de', paliers: { 'Piste d’essai': [165, 150, 140], montmartre: [170, 153, 142], peripherique: [235, 214, 201], 'tour-eiffel': [225, 206, 193] } },
+      tour: { titre: 'Un tour en moins de', paliers: { 'Piste d’essai': [31, 28.6, 27.4], montmartre: [31.5, 29.2, 27.8], peripherique: [44, 40.5, 38.5], 'tour-eiffel': [43, 40, 38.2] } },
       frolements: { titre: 'Frôlements à réussir', paliers: [3, 6, 10] },
       serie: { titre: 'Frôlements à enchaîner', paliers: [2, 3, 4] },
-      drift: { titre: 'Temps à passer en drift', paliers: { 'Piste d’essai': [40, 55, 70], montmartre: [55, 72, 90], peripherique: [16, 24, 34] } },
+      drift: { titre: 'Temps à passer en drift', paliers: { 'Piste d’essai': [40, 55, 70], montmartre: [55, 72, 90], peripherique: [16, 24, 34], 'tour-eiffel': [22, 31, 40] } },
     },
   },
 

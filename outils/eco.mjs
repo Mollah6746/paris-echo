@@ -4,7 +4,7 @@ import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
 const circuits = process.argv.slice(2);
-if (!circuits.length) circuits.push('quais', 'montmartre', 'peripherique');
+if (!circuits.length) circuits.push('quais', 'montmartre', 'peripherique', 'tour-eiffel');
 const ENDROITS = [3, 9, 15, 21, 26], serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
 const nav = await puppeteer.launch({

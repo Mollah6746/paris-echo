@@ -6,13 +6,13 @@ import type { Boutique } from './boutiques';
 import { materiauObjet, type Source } from './commun';
 import { colorer } from './geometrie';
 import { Semis } from './semis';
-import { SEINE, type Piste } from './piste';
+import { PARVIS, SEINE, type Piste } from './piste';
 
 const Y = new Vector3(0, 1, 0);
 const boite = (l: number, h: number, p: number, x: number, y: number, z: number, c: number, e = 0) => colorer(new BoxGeometry(l, h, p).translate(x, y, z), c, e);
 
 /** `leger` : moins de feuilles, plus grandes, pour les arbres lointains. */
-function arbre(leger = false) {
+export function arbre(leger = false) {
   const r = hasard(5), pieces: BufferGeometry[] = [
     colorer(new CylinderGeometry(.13, .21, 3.6, leger ? 4 : 8, 1, leger).translate(0, 1.95, 0), 0x6a6458),
   ];
@@ -94,7 +94,9 @@ function cheminee() {
 export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: Vector3; cap: number }[], sources: Source[]) {
   const liste: Semis[] = [], r = hasard(404), w = piste.demiLargeur, p = new Vector3();
   const objet = materiauObjet();
-  const { quai } = piste.definition;
+  const { quai, tour } = piste.definition;
+  /** Ponts et parvis de la tour : rien ne gêne la vue. */
+  const degage = (q: Vector3) => !!tour && (q.z > PARVIS.rive0 - 8 && q.z < PARVIS.rive1 + 8 || Math.abs(q.x) < 45 && q.z > -170 && q.z < 385);
   const surQuai = (q: Vector3) => !!quai && q.x < -4 && Math.abs(q.z) < 175;
   const sousPont = (q: Vector3, m: number) => !!quai && Math.abs(q.z - SEINE.pont) < SEINE.pontDemi + m && q.x < 48;
   type Pose = { p: Vector3; a: number; e: number; c?: Color };
@@ -112,7 +114,7 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
   for (const s of [1, -1]) {
     for (let d = 4 + (s > 0 ? 0 : 6); d < piste.longueur; d += 13) {
       piste.point(d, s * (w + 5.1), p);
-      if (sousPont(p, 5) || !valide(p, w + 5.1)) continue;
+      if (sousPont(p, 5) || degage(p) || !valide(p, w + 5.1)) continue;
       const quai = s < 0 && surQuai(p);
       if (!quai || Math.floor(d / 13) % 2) arbres.push({ p: p.clone(), a: r() * 6.28, e: .92 + r() * .28 });
       else bancs.push({ p: piste.point(d, s * (w + 6.6), new Vector3()).clone(), a: cap(d) + Math.PI / 2, e: 1 });
@@ -120,7 +122,7 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
     }
     for (let d = 3; d < piste.longueur; d += 5.2) {
       piste.point(d, s * (w + 2.75), p);
-      if (r() > .62 || sousPont(p, 3) || (s < 0 && surQuai(p)) || !valide(p, w + 2.75)) continue;
+      if (r() > .62 || sousPont(p, 3) || degage(p) || (s < 0 && surQuai(p)) || !valide(p, w + 2.75)) continue;
       autos.push({ p: p.clone().setY(.15), a: cap(d) + (s > 0 ? Math.PI : 0), e: 1, c: peintures[Math.floor(r() * peintures.length)] });
     }
   }

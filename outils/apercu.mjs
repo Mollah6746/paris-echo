@@ -1,5 +1,5 @@
 // Images publiées : aperçu du lien (1200x630), icône et captures du README, à partir de celles d'outils/captures.mjs.
-//   node outils/captures.mjs tour5 && node outils/captures.mjs --circuit=montmartre t15 && node outils/captures.mjs --circuit=peripherique t12
+//   node outils/captures.mjs tour5 && node outils/captures.mjs --circuit=montmartre t15 && node outils/captures.mjs --circuit=peripherique t12 && node outils/captures.mjs --circuit=tour-eiffel t3
 //   node outils/apercu.mjs
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
@@ -25,5 +25,5 @@ try {
     <p style="position:absolute;left:60px;top:182px;font:500 33px/1.25 Bahnschrift,sans-serif;text-shadow:0 0 14px #060b1f,0 0 4px #060b1f">Chaque tour bouclé<br>revient courir contre vous</p>`, 86);
   const traits = [['#3dff7a', 118], ['#ff2a9d', 84], ['#ff1a1a', 50], ['#19e3ff', 16]].map(([c, x]) => `<path d="M${x} 138 L${x + 32} 42 H${x + 58} L${x + 26} 138z" fill="${c}"/>`).join('');
   await prendre('public/icone.png', 180, 180, `<svg width="180" height="180">${traits}</svg>`);
-  for (const [nomFichier, capture] of [['quais', 'tour5'], ['montmartre', 'montmartre-t15'], ['peripherique', 'peripherique-t12']]) await prendre(`docs/${nomFichier}.jpg`, 1280, 720, `<img src="${image(capture)}" style="width:1280px">`, 84);
+  for (const [nomFichier, capture] of [['quais', 'tour5'], ['montmartre', 'montmartre-t15'], ['peripherique', 'peripherique-t12'], ['tour-eiffel', 'tour-eiffel-t3']]) await prendre(`docs/${nomFichier}.jpg`, 1280, 720, `<img src="${image(capture)}" style="width:1280px">`, 84);
 } finally { await nav.close(); }

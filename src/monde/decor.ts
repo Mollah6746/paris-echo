@@ -13,8 +13,10 @@ import { Semis } from './semis';
 import { creerMobilier } from './mobilier';
 import { creerMontmartre, lanterne } from './montmartre';
 import { GLSL_TUNNEL, creerPeripherique, immeublesRapides, tunnelsGLSL } from './peripherique';
-import { Relief, SEINE, type Piste } from './piste';
+import { PARVIS, Relief, SEINE, type Piste } from './piste';
 import { creerSeine } from './seine';
+import { GLSL_TOUR, LUEUR, creerTour } from './tour';
+import { FOND } from './ciel';
 
 export type Points = { p: Vector3; c: Color; t: number; reflet: boolean }[];
 const Y = new Vector3(0, 1, 0), UN = new Vector3(1, 1, 1);
@@ -48,13 +50,13 @@ export function balayer(piste: Piste, profil: ReadonlyArray<readonly [number, nu
 }
 
 /** Route mouillée : lumière précalculée, reflets des lampadaires proches, fils lumineux et phares. */
-function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves: boolean, tunnels: Vector4 | null) {
+function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves: boolean, tunnels: Vector4 | null, tour: boolean) {
   const N = CONFIG.ambiance.lampesReflechies;
   return materiau({
     depthWrite: relief, side: DoubleSide,
-    uniforms: { grain: { value: normaleBitume(anisotropie) }, flaques: { value: carteFlaques(anisotropie) }, ...(tunnels ? { tunnels: { value: tunnels } } : {}) },
+    uniforms: { grain: { value: normaleBitume(anisotropie) }, flaques: { value: carteFlaques(anisotropie) }, ...(tunnels ? { tunnels: { value: tunnels } } : {}), ...(tour ? LUEUR : {}) },
     vertexShader: (tunnels ? 'attribute vec3 rail; varying vec2 vT; ' : '') + 'varying vec2 vS; varying vec3 vM; varying float vD; void main() { vS = uv; vM = position; ' + (tunnels ? 'vT = rail.yz; ' : '') + 'vec4 m = viewMatrix * monter(vec4(position, 1.)); vD = -m.z; gl_Position = projeterSol(m); }',
-    fragmentShader: (tunnels ? GLSL_TUNNEL + 'varying vec2 vT;' : '') + /* glsl */ `
+    fragmentShader: (tunnels ? GLSL_TUNNEL + 'varying vec2 vT;' : '') + (tour ? GLSL_TOUR : '') + /* glsl */ `
       varying vec2 vS; varying vec3 vM; varying float vD;
       uniform sampler2D grain, flaques; uniform vec4 lampes[${N}]; uniform float nbLampes; uniform vec3 auto; uniform vec2 autoCap, poupe;
       void main() {
@@ -127,6 +129,8 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
           vec3 ct = sol * (k * (5. + 2.5 * cos(6.28318 * (vS.y / 12. - .5))) + .3) + refl * min(F * 1.7 + .05, 1.);
           c = mix(c, ct, T);
         }` : ''}
+        ${tour ? `// La tour, étirée par le grain de l'eau : des pieds sous l'horizon jusqu'au sommet près de la voiture
+        c += refletTour(vM, reflect(-V, normalize(vec3(rel.x * .30, 1., rel.y * .30))), mix(.05, .016, eau)) * (F * 1.5 + .035) * (.42 + .75 * eau);` : ''}
         ${tunnels ? `// Voie rapide : la ville entière se reflète dans le film d'eau, en longues traînées
         c += (1. - T) * F * (.35 + .65 * eau) * (ambre * .16 + vec3(.05, .06, .12)) * exp(-Ry * 5.);` : ''}
         // Fils lumineux des parapets : lueur, puis trait réfléchi dans l'eau
@@ -305,7 +309,7 @@ export interface Immeuble { p: Vector3; cap: number; g: [number, number, number,
 
 function placerImmeubles(piste: Piste) {
   if (piste.definition.rapide) return immeublesRapides(piste);
-  const r = hasard(77), p = new Vector3(), { quai, reserves = [] } = piste.definition;
+  const r = hasard(77), p = new Vector3(), { quai, tour, reserves = [] } = piste.definition;
   const reserve = (l: number) => reserves.some(([x0, z0, x1, z1]) => p.x > x0 - l && p.x < x1 + l && p.z > z0 - l && p.z < z1 + l);
   const recul = piste.demiLargeur + 9;
   const places: Immeuble[] = [];
@@ -313,7 +317,7 @@ function placerImmeubles(piste: Piste) {
   for (const [rangee, pas] of [[0, 17], [1, 30]] as const) for (const cote of [1, -1]) {
     for (let d = 0; d < piste.longueur; d += pas) {
       const prof = 13 + r() * 3;
-      const l = pas + 1.5 + rangee * 12, h = quai ? (rangee ? 25 + r() * 15 : 19 + Math.floor(r() * 3) * 3.15) : (rangee ? 15 + r() * 8 : 12.7 + Math.floor(r() * 3) * 3.15);
+      const l = pas + 1.5 + rangee * 12, h = quai || tour ? (rangee ? 25 + r() * 15 : 19 + Math.floor(r() * 3) * 3.15) : (rangee ? 15 + r() * 8 : 12.7 + Math.floor(r() * 3) * 3.15);
       const e = cote * (recul + prof / 2 + rangee * 48 + r() * 0.8);
       const graine = r() * 90;
       piste.point(d, e, p);
@@ -328,10 +332,18 @@ function placerImmeubles(piste: Piste) {
     }
   }
   // Montmartre : la ville en contrebas du belvédère, vue par les toits
-  if (!quai) for (let k = 0; k < 150 && places.length < 260; k++) {
+  if (!quai && !tour) for (let k = 0; k < 150 && places.length < 260; k++) {
     p.set(385 + r() * 190, 0, -190 + r() * 430);
     if (places.some((q) => Math.hypot(q.p.x - p.x, q.p.z - p.z) < 19)) continue;
     places.push({ p: p.clone(), cap: r() < .7 ? 0 : 1.2, g: [13, 13 + Math.floor(r() * 4) * 3.15, 18 + r() * 8, r() * 90], cote: 1, rue: false });
+  }
+  // Rives et quartiers autour de la tour : la ville ferme l'horizon sans couper la vue
+  if (tour) for (let k = 0; k < 900 && places.length < 330; k++) {
+    const gauche = r() < .4, sud = r() < .62;
+    p.set(gauche ? 205 + r() * 230 : -120 - r() * 300, 0, sud ? 246 + r() * 620 : -190 + r() * 250);
+    const rep = piste.reperer(p.x, p.z);
+    if (reserve(10) || Math.hypot(p.x - piste.x[rep.indice], p.z - piste.z[rep.indice]) < recul + 32 || places.some((q) => Math.hypot(q.p.x - p.x, q.p.z - p.z) < 23)) continue;
+    places.push({ p: p.clone(), cap: r() < .6 ? Math.PI / 2 : 0, g: [15, 19 + Math.floor(r() * 4) * 3.15, 22 + r() * 6, r() * 90], cote: 1, rue: false });
   }
   // Rive d'en face
   if (quai) for (let z = -330; z < 330; z += 20) {
@@ -351,7 +363,10 @@ export class Decor {
   private readonly carte: { texture: Texture; zone: Vector4 };
   private readonly hauteurs: DataTexture | null = null;
   /** Ce qui bouge dans le décor. */
-  animer = (_dt: number) => {};
+  animer = (_dt: number, _reel: number, _echos: number) => {};
+  /** Un écho naît ; la course se termine (ou recommence). */
+  naitre = (_couleur: number) => {};
+  arrivee = (_oui: boolean) => {};
 
   /** Fait de ce décor celui que lisent tous les shaders. */
   activer() {
@@ -362,6 +377,7 @@ export class Decor {
     C.carteHauteur.value = this.hauteurs;
     if (relief) C.zoneHauteur.value.set(relief.x0, relief.z0, relief.maille, Relief.N);
     C.quai.value = definition.quai ? 1 : 0;
+    FOND.sansTour.value = definition.tour ? 1 : 0;
     SOL.hauteur = (x, z) => this.piste.hauteur(x, z);
   }
 
@@ -383,7 +399,7 @@ export class Decor {
       fragmentShader: 'varying vec3 vM; varying float vD; void main() { gl_FragColor = vec4(brumer(vec3(.007, .008, .015) + lumiere(vM.xz) * .02, vD), 1.); }',
     });
     // Butte : herbe sous la lune et les réverbères, murs de soutènement là où la pente est trop raide.
-    const butte = () => materiau({
+    const butte = (percee: boolean) => materiau({
       vertexShader: `varying vec3 vM, vN; varying float vD; void main() {
         vec4 w = modelMatrix * vec4(position, 1.); float e = 1.2, h = hauteur(w.xz);
         vN = vec3(hauteur(w.xz - vec2(e, 0.)) - hauteur(w.xz + vec2(e, 0.)), 2. * e, hauteur(w.xz - vec2(0., e)) - hauteur(w.xz + vec2(0., e)));
@@ -392,6 +408,7 @@ export class Decor {
         float h2(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
         float b2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + 1.), f.x), f.y); }
         void main() {
+          ${percee ? `if (vM.z > ${PARVIS.rive0.toFixed(1)} && vM.z < ${PARVIS.rive1.toFixed(1)}) discard;` : ''}
           vec3 n = normalize(vN), L = lumiere(vM.xz);
           float touffe = b2(vM.xz * 1.7) * .5 + b2(vM.xz * .31) * .5, net = exp(-vD * .02);
           vec3 herbe = mix(vec3(.10, .15, .07), vec3(.26, .30, .12), touffe) * (1. - .35 * net * h2(floor(vM.xz * 9.)));
@@ -422,18 +439,18 @@ export class Decor {
           gl_FragColor = vec4(mix(c, brume * .9 + vec3(.108, .045, .029), loin * loin * .96), 1.);
         }`,
     });
-    const { relief, definition: { quai, sol, rapide } } = piste;
+    const { relief, definition: { quai, sol, rapide, tour } } = piste;
     // En relief, le sol écrit sa profondeur : dessiné après les objets, il ne calcule que ce qu'on voit.
     if (relief) {
       const L = relief.maille * (Relief.N - 1);
-      ajouter(new PlaneGeometry(L, L, 150, 150).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, -.35, relief.z0 + L / 2), butte(), .15);
+      ajouter(new PlaneGeometry(L, L, 150, 150).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, -.35, relief.z0 + L / 2), butte(!!tour), .15);
       ajouter(new PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, relief.min - 1.5, relief.z0 + L / 2), plaine(), .2);
     } else {
       ajouter(new PlaneGeometry(1200, 2000).rotateX(-Math.PI / 2).translate(SEINE.rive + 600, -.02, 0), terre(), -12);
       ajouter(new PlaneGeometry(900, 2000).rotateX(-Math.PI / 2).translate(SEINE.autreRive - 450, 0, 0), terre(), -12);
     }
     const bande: [number, number][] = relief ? [-1, -.66, -.33, 0, .33, .66, 1].map((k) => [k * w, 0]) : [[-w, 0], [w, 0]];
-    ajouter(balayer(piste, bande), materiauRoute(w, anisotropie, !!relief, sol === 'paves', rapide ? tunnelsGLSL(piste) : null), relief ? .1 : -10);
+    ajouter(balayer(piste, bande), materiauRoute(w, anisotropie, !!relief, sol === 'paves', rapide ? tunnelsGLSL(piste) : null, !!tour), relief ? .1 : -10);
     if (!rapide) for (const s of [1, -1]) ajouter(balayer(piste, ([[w, 0], [w, .78], [w + .06, .84], [w + .40, .84], [w + .46, .78], [w + .46, .16], [w + 9, .16], ...(relief ? [[w + 9, -2.5]] : [])] as [number, number][])
       .map(([e, y]) => [e * s, y] as const)), materiauTrottoir(s));
 
@@ -468,12 +485,12 @@ export class Decor {
     });
     const rez = creerBoutiques(boutiques, anisotropie, points, sources);
     this.semis.push(blocs, ...rez.semis, ...(rapide ? [] : creerMobilier(piste, boutiques, toits, sources)));
-    const particulier = quai ? null : rapide ? creerPeripherique(piste, anisotropie, points, sources, this.lampes, immeubles) : creerMontmartre(piste, points, sources);
+    const particulier = quai ? null : rapide ? creerPeripherique(piste, anisotropie, points, sources, this.lampes, immeubles) : tour ? creerTour(piste, anisotropie, points, sources, this.lampes) : creerMontmartre(piste, points, sources);
     if (particulier) this.semis.push(...particulier.semis);
     for (const x of this.semis) g.add(x.groupe);
     g.add(rez.groupe);
     if (quai) g.add(creerSeine(anisotropie, points, sources));
-    else { g.add(particulier!.groupe); this.animer = particulier!.animer; }
+    else { g.add(particulier!.groupe); this.animer = particulier!.animer; if ('naitre' in particulier!) { this.naitre = particulier.naitre; this.arrivee = particulier.arrivee; } }
     g.add(halos(points, 5.2, .5, false), halos(points.filter((p) => p.reflet), 3.4, .5, true));
     this.carte = calculerCarte(piste, sources);
     if (relief) {

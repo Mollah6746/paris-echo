@@ -90,7 +90,10 @@ export class Cinema {
 
   /** Arrivée : la caméra dépasse la voiture au ralenti et se retourne vers elle. */
   arrivee(auto: Object3D, t: number) {
-    const k = lisser(0, CONFIG.cinema.arrivee, t), a = Math.PI + 2.45 * k, r = melanger(6.4, 5.2, Math.sin(k * Math.PI));
+    const k = lisser(0, CONFIG.cinema.arrivee, t);
+    // Face à la tour, elle descend au ras de la route et laisse la voiture filer sous le feu d'artifice
+    if (this.piste.definition.tour) { this.poser(auto, [melanger(0, 3.6, k), melanger(1.75, .55, k), melanger(-6.4, -8.6, k)], [melanger(0, -2.2, k), melanger(1.2, 6, k), 12], melanger(62, 64, k)); return; }
+    const a = Math.PI + 2.45 * k, r = melanger(6.4, 5.2, Math.sin(k * Math.PI));
     this.poser(auto, [Math.sin(a) * -r, melanger(1.75, .62, k), Math.cos(a) * r], [0, .7, melanger(2.5, .2, k)], melanger(62, 44, k));
   }
 
@@ -108,6 +111,7 @@ export class Cinema {
       case 3:
         // De trois quarts, au ras de la route, du côté opposé à l'écho visé : les deux voitures tiennent dans l'image
         this.poser(auto, [-cote * melanger(2.5, 1.7, k), melanger(.7, 1.15, k), -d1 * melanger(6.2, 7.4, k)], [cote * .5, .75, d1 * 7], 52);
+        if (this.piste.definition.tour) this.rentrer();
         return false;
       case 1: if (d1 > 0) { this.poser(auto, [-cote * .75, 1.32, melanger(-1.3, -.5, k)], [cote * .4, .85, 14], melanger(60, 50, k)); return true; }
         this.poser(auto, [melanger(1.7, .9, k), .72, melanger(5.6, 6.6, k)], [-.2, .9, -6], 52); return true;
@@ -124,6 +128,13 @@ export class Cinema {
         return false;
     }
   }
+  /** Ramène la caméra entre les murets quand la voiture en rase un. */
+  private rentrer() {
+    const p = this.camera.position, P = this.piste, i = P.reperer(p.x, p.z).indice, l = P.demiLargeur - .7;
+    const e = (p.x - P.x[i]) * P.tz[i] - (p.z - P.z[i]) * P.tx[i], ecart = borner(e, -l, l) - e;
+    p.x += ecart * P.tz[i]; p.z -= ecart * P.tx[i];
+  }
+
   /** Écho le plus proche : point visé (lissé), sens (devant ou derrière) et côté. */
   private cadrerEchos(auto: Object3D, echos: readonly Pose[]) {
     let d = 34, proche: Pose | null = null;

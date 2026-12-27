@@ -243,7 +243,7 @@ export class Jeu {
     decor.activer();
     this.piste = this.cinema.piste = decor.piste;
     this.vehicule = new Vehicule(this.piste, this.choix.profil);
-    this.vue.ajout = d.rapide ? CONFIG.camera.rapide : { champ: 0, hauteur: 0 };
+    this.vue.ajout = d.rapide ? CONFIG.camera.rapide : d.tour ? CONFIG.tour.camera : { champ: 0, hauteur: 0 };
     this.records = new Records(d.cle, !this.demonstration);
     this.course = new Course(this.piste, this.records);
     const prudent = this.demo?.prudent ?? false;
@@ -328,6 +328,7 @@ export class Jeu {
     this.echos.naitre(e);
     COMMUN.onde.value.set(p.x, p.z, 0, 1);
     COMMUN.ondeCouleur.value = new Color(e.couleur);
+    this.decor.naitre(e.couleur);
   }
 
   /** Une touche ou un clic : lance le jeu, ou passe la scène en cours. `conduite` : c'est une touche de conduite. */
@@ -349,6 +350,7 @@ export class Jeu {
     this.cumul = this.ralenti = 0;
     this.allure = 1;
     COMMUN.onde.value.w = 0;
+    this.decor.arrivee(false);
     this.memoriser();
     this.vue.replacer(this.vehicule);
     this.affichage.reinitialiser();
@@ -432,6 +434,7 @@ export class Jeu {
         this.rendu.declencherOnde(.5);
       } else if (e.type === 'fin') {
         this.son.arrivee();
+        this.decor.arrivee(true);
         this.enregistrer();
         this.passerA('arrivee');
       }
@@ -451,7 +454,7 @@ export class Jeu {
     const oeil = COMMUN.oeil.value.copy(this.vue.camera.position);
     oeil.y -= SOL.hauteur(oeil.x, oeil.z);
     COMMUN.abri.value = this.piste.tunnel(v.repere.distance);
-    this.decor.animer(dt);
+    this.decor.animer(dt, reel, this.course.echos.length);
     this.decor.mettreAJour(this.voiture.groupe.position, this.vue.camera);
     this.voiture.eclairer(this.vue.camera.position);
     this.pluie.mettreAJour(this.vue.camera, this.flou ? v : IMMOBILE, dt);

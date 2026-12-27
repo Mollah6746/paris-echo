@@ -20,6 +20,10 @@ export interface DefinitionPiste {
   accueil?: { distance: number; vers: readonly [number, number] };
   /** Longe la Seine et passe sous le pont. */
   quai?: boolean;
+  /** Traverse la Seine et passe sous la tour. */
+  tour?: boolean;
+  /** Premier jour où ce circuit peut sortir au défi du jour : les défis déjà joués ne changent pas. */
+  defiDepuis?: string;
   /** Voie rapide : chaussée d'en face, tunnels, portiques et tours. */
   rapide?: {
     /** Tunnels [début, fin], en mètres depuis la ligne. */
@@ -248,4 +252,23 @@ export const PERIPHERIQUE: DefinitionPiste = {
   rapide: { tunnels: [[610, 960], [1890, 2090]], ponts: [{ d: 265, metro: true }, { d: 1235 }, { d: 1745 }] },
 };
 
-export const CIRCUITS: readonly DefinitionPiste[] = [PISTE_ESSAI, MONTMARTRE, PERIPHERIQUE];
+/** Lieux du circuit de la tour : axe et rayon au sol de la tour, rives et niveau de l'eau, axes des deux ponts. */
+export const PARVIS = { x: 0, z: 330, demi: 41, rive0: 108, rive1: 214, eau: -6, ponts: [0, 116] } as const;
+
+/** Descente du Trocadéro, pont, passage entre les pieds, longue courbe du Champ-de-Mars, quai, second pont, remontée. */
+export const TOUR_EIFFEL: DefinitionPiste = {
+  cle: 'tour-eiffel', nom: 'Tour Eiffel', tour: true, defiDepuis: '2026-12-29',
+  resume: 'Deux ponts, et la tour au-dessus de vous.',
+  largeur: 20, sol: 'bitume', accueil: { distance: -150, vers: [PARVIS.x, PARVIS.z] },
+  // Aller dans l'axe, retour en serpentant face à la tour : elle reste à l'image pendant la moitié du tour
+  points: [
+    [0, 0, 8], [0, 60, 3], [0, 108, 0], [0, 214, 0], [0, 330, 0], [-25, 447, 0], [-51, 601, 0], [-44, 687, 0], [-14, 774, 0], [17, 823, 0],
+    [49, 822, 0], [122, 675, 0], [133, 653, 0], [152, 531, 0], [124, 496, 0], [121, 409, 0], [83, 335, 0], [114, 263, 0], [116, 214, 0], [116, 160, 0],
+    [116, 108, 0], [116, 39, 4], [117, 1, 7], [122, -50, 11], [122, -170, 15], [102, -232, 15], [58, -258, 15], [16, -236, 15], [0, -184, 15], [0, -124, 14], [0, -60, 12],
+  ],
+  libres: [[-150, 100, 0], [-150, 220, 0], [58, 100, 0], [260, 100, 0], [260, 180, 0], [58, 30, 4], [58, -60, 12], [-90, -20, 7], [240, -40, 9], [-120, -160, 13], [40, 560, 0], [40, 700, 0]],
+  // Berges, jardins du Trocadéro, parvis, pelouse du Champ-de-Mars
+  reserves: [[-900, 78, 900, 226], [-100, -215, 104, 90], [-75, 226, 84, 430], [-40, 420, 118, 790]],
+};
+
+export const CIRCUITS: readonly DefinitionPiste[] = [PISTE_ESSAI, MONTMARTRE, PERIPHERIQUE, TOUR_EIFFEL];

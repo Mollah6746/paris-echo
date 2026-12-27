@@ -132,16 +132,16 @@ body.calme :is(#lueur.visible, #recompense[data-rang='4'].visible span) { animat
 
 /* Choix du circuit : le vrai circuit s'affiche derrière, chaque carte montre son tracé en mouvement */
 #choix { position: fixed; right: max(4vw, 24px); bottom: 11vh; display: grid; gap: 14px; transition: opacity .3s; }
-#circuits { display: flex; gap: 14px; }
+#circuits { display: flex; gap: 11px; }
 body:not([data-etape=titre]) #choix { opacity: 0; visibility: hidden; }
-.circuit { display: block; width: min(268px, 15.2vw); padding: 0 0 16px; text-align: left; color: var(--texte); background: #070c22d9; transform: none; border-bottom: 4px solid #2a3a70; transition: background .2s, border-color .2s; }
+.circuit { display: flex; flex-direction: column; width: min(204px, 11.4vw); padding: 0 0 16px; text-align: left; color: var(--texte); background: #070c22d9; transform: none; border-bottom: 4px solid #2a3a70; transition: background .2s, border-color .2s; }
 .circuit:hover { background: #0e1740ee; }
 .circuit[aria-pressed=true] { border-color: var(--neon); background: #0b1334f2; }
 .circuit canvas { width: 100%; aspect-ratio: 330 / 150; opacity: .55; transition: opacity .3s; }
 .circuit[aria-pressed=true] canvas, .circuit:hover canvas { opacity: 1; }
-.circuit strong { display: block; padding: 0 16px; font-size: clamp(20px, 1.4vw, 27px); white-space: nowrap; line-height: 1.2; font-weight: 600; font-style: italic; }
-.circuit span { display: block; padding: 0 16px; font-size: 15px; color: var(--discret); }
-.circuit .temps { margin-top: 10px; font-variant-numeric: tabular-nums; }
+.circuit strong { display: block; padding: 0 13px; font-size: clamp(16px, 1.3vw, 25px); white-space: nowrap; line-height: 1.2; font-weight: 600; font-style: italic; }
+.circuit span { display: block; padding: 0 13px; font-size: 15px; color: var(--discret); }
+.circuit .temps { margin-top: auto; padding-top: 10px; font-variant-numeric: tabular-nums; }
 .circuit .temps b { color: var(--texte); font-weight: 600; font-size: 19px; margin-left: 5px; }
 #circuits.occupe .circuit, #choix.occupe button { cursor: progress; }
 
@@ -282,7 +282,7 @@ button, label, summary { touch-action: manipulation; } * { -webkit-tap-highlight
 /* Téléphone debout */
 @media (max-width: 600px) {
   #titre { left: 18px; right: 18px; } #titre p { font-size: 18px; } #titre button { font-size: 18px; padding: 13px 20px; margin-top: 18px; } #titre button.second { margin-left: 9px; }
-  #choix { left: 12px; right: 12px; gap: 9px; } #circuits { gap: 8px; } .circuit { padding-bottom: 10px; } .circuit strong { font-size: 16px; padding: 0 9px; } .circuit span { padding: 0 9px; font-size: 13px; } .circuit span:not(.temps) { display: none; } .circuit .temps { margin-top: 2px; } .circuit .temps b { display: block; margin: 0; font-size: 17px; }
+  #choix { left: 12px; right: 12px; gap: 9px; } #circuits { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .circuit { padding-bottom: 7px; } .circuit canvas { aspect-ratio: 330 / 92; object-fit: contain; } .circuit strong { font-size: 16px; padding: 0 9px; } .circuit span { padding: 0 9px; font-size: 13px; } .circuit span:not(.temps) { display: none; } .circuit .temps { padding-top: 0; } .circuit .temps b { font-size: 15px; }
   #jour, #invitation { padding: 11px 14px; } #jour { grid-template-columns: 1fr; } #jour .medailles { grid-column: 1; grid-row: auto; margin-top: 8px; } #jour strong, #invitation strong { font-size: 22px; }
   dialog { padding: 20px 18px; } dialog h1 { font-size: 30px; } #statistiques header { flex-wrap: wrap; gap: 10px; } #statistiques header h1 { flex-basis: 100%; } #stats-totaux { grid-template-columns: 1fr 1fr; gap: 12px 16px; } #stats-totaux dd { font-size: 24px; }
   #stats-courses summary { grid-template-columns: 1fr auto 16px; gap: 2px 10px; } #stats-courses .date { grid-area: 2 / 1; font-size: 15px; } #stats-courses .circuit-nom { grid-area: 1 / 1; } #stats-courses .voiture-nom { display: none; } #stats-courses .total { grid-area: 1 / 2 / 3; align-self: center; } #stats-courses summary::after { grid-area: 1 / 3 / 3; align-self: center; }
@@ -301,7 +301,7 @@ button, label, summary { touch-action: manipulation; } * { -webkit-tap-highlight
   #titre { top: max(30px, env(safe-area-inset-top)); left: max(28px, env(safe-area-inset-left)); right: 50%; } #titre h1 { font-size: min(8.2vw, 76px); margin-bottom: 8px; } #titre p { font-size: 15px; max-width: 34ch; } #titre button { font-size: 17px; padding: 11px 20px; margin-top: 12px; } #titre button.second { margin-left: 8px; }
   #choix { left: auto; right: max(20px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); width: min(50vw, 470px); gap: 8px; } #circuits { gap: 8px; }
   #jour, #invitation { padding: 8px 12px; } #jour { font-size: 14px; gap: 0 10px; } #jour strong, #invitation strong { font-size: 19px; } .medaille { font-size: 14px; min-width: 40px; padding: 4px 7px; } .medailles { gap: 5px; }
-  .circuit { padding-bottom: 7px; } .circuit canvas { aspect-ratio: 330 / 105; } .circuit strong { font-size: 16px; padding: 0 9px; } .circuit span { font-size: 13px; padding: 0 9px; } .circuit span:not(.temps) { display: none; } .circuit .temps { margin-top: 0; } .circuit .temps b { font-size: 15px; }
+  .circuit { padding-bottom: 6px; } .circuit canvas { aspect-ratio: 330 / 120; object-fit: contain; } .circuit strong { font-size: 13px; padding: 0 8px; } .circuit span { font-size: 13px; padding: 0 8px; } .circuit span:not(.temps) { display: none; } .circuit .temps { padding-top: 0; } .circuit .temps b { display: block; margin: 0; font-size: 15px; }
   #pause { overflow: auto; } #pause > div { padding: 14px; } #pause h1 { font-size: 30px; margin-bottom: 8px; } #pause button { font-size: 15px; padding: 9px 16px; } #pause button.second { margin-left: 8px; } .volumes { margin: 14px 0 12px; gap: 6px 14px; font-size: 15px; grid-template-columns: auto 130px 46px auto 130px 46px; } #qualites { margin-bottom: 10px; font-size: 15px; gap: 6px; } #qualites p { font-size: 13px; } #pause .case { margin-bottom: 8px; font-size: 15px; } #pause .discret { padding: 4px; }
   #fin { padding: 14px max(28px, env(safe-area-inset-left)); align-items: start; background: linear-gradient(90deg, #050918ee 0 62%, #05091870); } #fin > div { width: min(640px, 100%); display: grid; grid-template-columns: 250px 1fr; gap: 0 28px; } #fin > div > * { grid-column: 1; } #fin .titre { font-size: 15px; } #fin h1 { font-size: 46px; } #fin-ecart { font-size: 14px; }
   #fin #fin-tours { grid-column: 2; grid-row: 1 / 6; margin: 0; } #fin-tours li { padding: 3px 0 3px 10px; font-size: 15px; grid-template-columns: 1fr auto 96px; } #fin-tours strong { font-size: 18px; } #fin-tours i { font-size: 13px; }

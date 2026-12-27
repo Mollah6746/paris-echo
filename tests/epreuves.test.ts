@@ -40,6 +40,11 @@ describe('défi du jour', () => {
     expect(d.suite('2027-05-02')).toBe(2);
     expect(d.suite('2027-05-03')).toBe(0);
   });
+  it('ne change pas les défis d’avant l’arrivée de la tour, puis la propose', () => {
+    expect(['2026-12-27', '2026-12-28'].map((j) => defiDuJour(j).circuit.cle)).toEqual(['montmartre', 'quais'].map((c) => CIRCUITS.find((d) => d.cle === c || c === 'quais' && d === CIRCUITS[0])!.cle));
+    for (let j = 1; j <= 28; j++) expect(defiDuJour(`2026-12-${String(j).padStart(2, '0')}`).circuit.tour).toBeUndefined();
+    expect(an.some((d) => d.circuit.tour)).toBe(true);
+  });
   it('suit l’heure locale', () => { expect(cleJour(new Date(2027, 0, 5, 23, 59))).toBe('2027-01-05'); });
   it('impose une voiture sans toucher au choix du garage', () => {
     const c = new Choix(false); c.prendre('pave'); c.imposee = 'sillage';
@@ -50,6 +55,9 @@ describe('défi du jour', () => {
 describe('lien de partage', () => {
   const p = { circuit: CIRCUITS[0], voiture: 'pave' as const, tours: [28.766, 28.435, 28.781, 28.163, 27.797], nom: 'Zoé & Cie. #1' };
   it('rend exactement le temps envoyé, sur chaque circuit', () => { for (const circuit of CIRCUITS) expect(depuisAncre(versAncre({ ...p, circuit }))).toEqual({ ...p, circuit }); });
+  it('lit toujours les liens envoyés avant le quatrième circuit', () => {
+    for (const [nom, i] of [['quais', 0], ['montmartre', 1], ['peripherique', 2]] as const) expect(depuisAncre(`#temps=${nom}.pave.m72-lxv-m7h-lqb-lg5.Zo%C3%A9`)).toMatchObject({ circuit: CIRCUITS[i], voiture: 'pave', nom: 'Zoé' });
+  });
   it('ignore une adresse sans temps et refuse un lien abîmé ou absurde', () => {
     expect(depuisAncre('')).toBeNull(); expect(depuisAncre('#autre')).toBeNull();
     for (const a of ['#temps=', '#temps=quais', '#temps=lune.pave.a-b-c-d-e', '#temps=quais.constructor.m72-m72-m72-m72-m72.', '#temps=quais.pave.m72-m72-m72.', '#temps=quais.pave.1-1-1-1-1.', '#temps=quais.pave.m72-m72-m72-m72-<b>.']) expect(depuisAncre(a)).toBe('illisible');
