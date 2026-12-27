@@ -26,6 +26,8 @@ export class Echo {
   /** Temps passé flanc contre flanc ; il faut se dégager pour compter un nouveau frôlement. */
   tempsFlanc = 0;
   pretFrolement = true;
+  /** Doublé pendant un contact léger : le frôlement compte dès qu'on s'est dégagé. */
+  croiseTouche = false;
   /** Vrai quand le joueur est à la bonne distance pour un frôlement : la bordure s'illumine. */
   proche = false;
   /** Temps passé dans son sillage : assez long, il donne un élan au dépassement. */
@@ -50,7 +52,7 @@ export class Echo {
 
   /** Instant relu dans l'enregistrement : il file d'abord plus vite pour jaillir devant la voiture. */
   private instant(age: number) {
-    const t = borner(age / CONFIG.echos.dureeJaillissement, 0, 1);
+    const t = borner(age / (CONFIG.echos.dureeJaillissement + CONFIG.echos.jaillissementParAvance * this.avance), 0, 1);
     return age + this.avance * t * t * (3 - 2 * t);
   }
 

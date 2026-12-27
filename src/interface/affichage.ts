@@ -32,6 +32,7 @@ export class Affichage {
   private readonly meilleur = new Texte(el('meilleur'));
   private readonly ecartVif = new Texte(el('ecart'));
   private readonly alerte = el('alerte');
+  private readonly alerteNom = new Texte(document.querySelector<HTMLElement>('#alerte span')!);
   private readonly alerteTexte = new Texte(el('alerte-texte'));
   private readonly aspiration = el('aspiration');
   private readonly jauge = el('aspiration-niveau');
@@ -103,15 +104,18 @@ export class Affichage {
     if ((this.dureeRecompense -= dt) <= 0) this.recompense.classList.remove('visible');
     this.contresens.classList.toggle('visible', c.contresens && c.phase !== 'fin');
 
-    const m = c.phase === 'course' ? c.menace : null;
+    // Un écho droit devant passe avant celui qui remonte derrière
+    const devant = c.phase === 'course' ? c.obstacle : null, m = devant ?? (c.phase === 'course' ? c.menace : null);
     this.alerte.classList.toggle('visible', !!m);
     if (m) {
-      this.alerteTexte.set(`${Math.max(1, Math.round(-m.distance - 4.4))} m`);
+      this.alerteTexte.set(`${Math.max(1, Math.round(Math.abs(m.distance) - 4.4))} m`);
       this.alerte.style.setProperty('--c', hex(m.couleur));
       // Placée du côté où il arrive, d'autant plus vive qu'il est près
       const cote = -(m.pose.ecart - v.repere.ecart);
       this.alerte.style.transform = `translateX(${(borner(cote / 7, -1, 1) * 17).toFixed(1)}vw)`;
-      this.alerte.style.setProperty('--force', borner(1.15 + m.distance / 45, .35, 1).toFixed(2));
+      this.alerte.style.setProperty('--force', devant ? '1' : borner(1.15 + m.distance / 60, .35, 1).toFixed(2));
+      this.alerte.classList.toggle('devant', !!devant);
+      this.alerteNom.set(devant ? 'Écho devant' : 'Écho derrière');
     }
     this.aspiration.classList.toggle('visible', v.aspiration > .04);
     this.jauge.style.transform = `scaleX(${v.aspiration.toFixed(2)})`;

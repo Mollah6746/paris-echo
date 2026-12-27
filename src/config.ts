@@ -106,25 +106,35 @@ export const CONFIG = {
     couleurs: [0xff1a1a, 0xff2a9d, 0xffa02e, 0x3dff7a],
     noms: ['rouge', 'magenta', 'ambre', 'vert'],
     /** À sa naissance, l'écho jaillit devant la voiture : avances possibles, en secondes (la première place libre est prise). */
-    avances: [0.7, 1.1, 1.5, 1.9],
-    dureeJaillissement: 1.1,
-    placeLibre: 16,
+    avances: [1, 1.7, 2.4, 3.1],
+    /** Durée du jaillissement : une base, plus une part de l'avance à prendre. */
+    dureeJaillissement: 0.6,
+    jaillissementParAvance: 0.6,
+    placeLibre: 28,
     /** Durée pendant laquelle il glisse de la voiture vers sa trajectoire exacte. */
     raccord: 0.9,
     /** Aucun contact possible juste après la ligne, après un choc ou après un replacement. */
     graceLigne: 2,
-    graceChoc: 1.4,
+    graceChoc: 2.2,
+    /** Après un choc, aucun autre écho ne peut en causer un pendant ce temps : un seul choc par contact. */
+    pauseChoc: 1.3,
+    /** Un écho traversé redevient solide quand il est dégagé d'autant de mètres. */
+    degagement: 1.2,
+    /** Les carrosseries peuvent se chevaucher d'autant (m) avant de se toucher : la collision est plus petite que la voiture visible. */
+    tolerance: 0.44,
     vitesseMinContact: 5,
-    alerte: { distance: 45, proche: 11 },
+    /** Prévenir : écho qui remonte (`distance`, m), ou écho devant que l'on va percuter dans moins de `devant` secondes. */
+    alerte: { distance: 75, proche: 14, devant: 1.7, largeur: 2.3 },
 
-    choc: { perteMin: 5, partRelative: 0.32, perteMax: 20, deviation: 0.05 },
+    /** `coin` : largeur commune (m) sous laquelle accrocher un coin, à moins de `relativeCoin` m/s d'écart, ne fait que frotter. */
+    choc: { coin: 1, relativeCoin: 12, perteMin: 5, partRelative: 0.32, perteMax: 20, deviation: 0.05 },
     /** Contact léger de côté : les carrosseries glissent l'une contre l'autre. `frottement` en m/s perdus par seconde. */
     glissement: { choc: 0.8, frottement: 5, vitesseLaterale: 8, deviation: 0.012, dureeMax: 0.9 },
     /**
-     * Croiser un écho à moins de `ecartMax` mètres, ou rester flanc contre flanc pendant `tenue` secondes.
+     * Croiser un écho à moins de `ecartMax` mètres, sur `longueur` mètres devant ou derrière, ou rester flanc contre flanc pendant `tenue` secondes.
      * `gains` : nitro gagnée au 1er, 2e, 3e, puis à partir du 4e frôlement d'affilée.
      */
-    frolement: { ecartMax: 1.95, tenue: 0.3, gains: [0.15, 0.21, 0.28, 0.36], dureeSerie: 8, delai: 1.2, ralenti: 0.34, dureeRalenti: 0.34 },
+    frolement: { ecartMax: 2.8, longueur: 4.2, tenue: 0.18, gains: [0.15, 0.21, 0.28, 0.36], dureeSerie: 8, delai: 1.2, ralenti: 0.34, dureeRalenti: 0.34 },
     /** Pleine force au contact, `forceLoin` en limite de portée. `nitro` : recharge par seconde dans le sillage. */
     aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11, nitro: 0, elan: 0, charge: 1 },
     /** `elan` : doubler un écho après être resté `charge` secondes dans son sillage garde l’aspiration pleine pendant ce temps (s). */

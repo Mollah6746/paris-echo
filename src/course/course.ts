@@ -65,6 +65,7 @@ export class Course {
   private reperes: number[] = [0];
   private finSerie = 0;
   private horloge = 0;
+  private dernierChoc = -99;
   /** Rempli à l'arrivée. */
   dernierTour: DernierTour | null = null;
   private ages: number[] = [];
@@ -82,6 +83,7 @@ export class Course {
     this.tour = 1;
     this.temps = this.frolements = this.chocs = this.serie = this.meilleureSerie = this.finSerie = this.horloge = 0;
     this.tours.length = this.echos.length = this.evenements.length = 0;
+    this.dernierChoc = -99;
     this.aspire = null;
     this.elan = 0;
     this.contresens = false;
@@ -193,21 +195,26 @@ export class Course {
       e.proche = false;
       if (!contact || e.age < e.traversableJusqua) { e.solide = false; continue; }
       // Il ne redevient solide qu'une fois dégagé : jamais de choc surgi de nulle part.
-      if (!e.solide) { if (e.jeu < .5) continue; e.solide = true; }
+      if (!e.solide) { if (e.jeu < E.degagement) continue; e.solide = true; }
 
-      if (e.jeu < 0) {
+      const croise = avant * e.devant <= 0 && avant !== e.devant;
+      if (e.jeu < -E.tolerance) {
+        if (croise) e.croiseTouche = true;
         const G = E.glissement, versLui = p.vitesse * Math.sin(p.trajectoire - v.trajectoire) * -Math.sign(e.gauche);
-        const cote = Math.abs(e.gauche) > 1.1 && Math.abs(e.devant) < 4 && versLui < G.vitesseLaterale;
+        const l = Math.abs(e.gauche), coin = l > 2 * CONFIG.conduite.demiLargeur - E.choc.coin && Math.abs(relative) < E.choc.relativeCoin;
+        const cote = (coin || (l > 1.1 && Math.abs(e.devant) < 4)) && versLui < G.vitesseLaterale;
+        // Rattrapé par l'arrière : ce n'est pas le joueur qui a foncé, il est seulement bousculé
+        if (!cote && e.devant < -1 && relative > 0) { this.bousculer(e, v); continue; }
         if (cote && (e.tempsGlisse += dt) < G.dureeMax) this.glisser(e, v, dt); else this.heurter(e, v, relative, cote);
         continue;
       }
       if (e.jeu > .25) e.tempsGlisse = 0;
       const F = E.frolement;
       e.proche = Math.abs(e.devant) < 5.5 && e.jeu < F.ecartMax;
-      const flanc = Math.abs(e.devant) < 3.2 && e.jeu < F.ecartMax, croise = avant * e.devant <= 0 && avant !== e.devant;
+      const flanc = Math.abs(e.devant) < F.longueur && e.jeu < F.ecartMax;
       e.tempsFlanc = flanc ? e.tempsFlanc + dt : 0;
-      if (Math.abs(e.devant) > 5 || e.jeu > F.ecartMax + .6) e.pretFrolement = true;
-      if (flanc && e.pretFrolement && (croise || e.tempsFlanc > F.tenue) && this.horloge - e.dernierFrolement > F.delai) this.froler(e, v);
+      if (Math.abs(e.devant) > 6 || e.jeu > F.ecartMax + .6) { e.pretFrolement = true; e.croiseTouche = false; }
+      if (flanc && e.pretFrolement && (croise || e.croiseTouche || e.tempsFlanc > F.tenue) && this.horloge - e.dernierFrolement > F.delai) this.froler(e, v);
 
       // Aspiration : couloir d'air derrière l'écho
       if (v.vitesse > A.vitesseMin && p.vitesse > A.vitesseMin && e.distance > A.min && e.distance < A.max
@@ -234,12 +241,11 @@ export class Course {
 
   /** Contact léger de côté : on est repoussé contre le flanc, on frotte un peu, la série continue. */
   private glisser(e: Echo, v: Vehicule, dt: number) {
-    const G = CONFIG.echos.glissement, s = Math.sign(e.gauche), pousse = Math.min(-e.jeu, .12);
+    const G = CONFIG.echos.glissement, s = Math.sign(e.gauche), pousse = Math.min(-e.jeu - CONFIG.echos.tolerance, .12);
     v.x -= Math.cos(v.trajectoire) * s * pousse;
     v.z += Math.sin(v.trajectoire) * s * pousse;
     v.vitesse = Math.max(0, v.vitesse - G.frottement * dt);
-    // Toucher n'est pas frôler : il faut se dégager pour gagner de la nitro
-    e.pretFrolement = false;
+    // Toucher n'est pas frôler, mais se dégager d'un contact léger peut encore donner un frôlement
     e.tempsFlanc = 0;
     if (this.horloge - e.dernierGlissement > .6) {
       v.vitesse = Math.max(0, v.vitesse - G.choc);
@@ -250,18 +256,27 @@ export class Course {
     e.dernierGlissement = this.horloge;
   }
 
+  /** Heurté par un écho plus rapide : une secousse, puis il passe au travers. */
+  private bousculer(e: Echo, v: Vehicule) {
+    v.vitesse = Math.max(0, v.vitesse - CONFIG.echos.glissement.choc);
+    this.traverser(e);
+    this.moments.push(this.temps);
+    this.evenements.push({ type: 'glissement', echo: e });
+  }
+
+  private traverser(e: Echo) { e.solide = e.croiseTouche = false; e.tempsGlisse = 0; e.traversableJusqua = e.age + CONFIG.echos.graceChoc; }
+
   /** Perte de vitesse franche, mais l'écho devient aussitôt traversable : on n'est jamais bloqué. */
   private heurter(e: Echo, v: Vehicule, relative: number, coince: boolean) {
     const C = CONFIG.echos.choc;
-    e.tempsGlisse = 0;
-    // Coincé contre un mur : l'écho devient simplement traversable
-    if (coince) { e.solide = false; e.traversableJusqua = e.age + CONFIG.echos.graceChoc; return; }
+    this.traverser(e);
+    // Coincé contre un mur, ou choc à l'instant avec un autre écho : il se laisse simplement traverser
+    if (coince || this.horloge - this.dernierChoc < CONFIG.echos.pauseChoc) return;
+    this.dernierChoc = this.horloge;
     const perte = Math.min(borner(C.perteMin + Math.abs(relative) * C.partRelative, C.perteMin, C.perteMax), v.vitesse * .5);
     v.vitesse -= perte;
     v.trajectoire = angle(v.trajectoire - Math.sign(e.gauche || 1) * C.deviation);
     v.relance = v.aspiration = this.elan = 0;
-    e.solide = false;
-    e.traversableJusqua = e.age + CONFIG.echos.graceChoc;
     this.chocs++;
     this.moments.push(this.temps);
     this.serie = 0;
@@ -271,7 +286,7 @@ export class Course {
   private froler(e: Echo, v: Vehicule) {
     const F = CONFIG.echos.frolement;
     e.dernierFrolement = this.horloge;
-    e.pretFrolement = false;
+    e.pretFrolement = e.croiseTouche = false;
     this.frolements++;
     this.moments.push(this.temps);
     this.serie++;
@@ -281,12 +296,23 @@ export class Course {
     this.evenements.push({ type: 'frolement', echo: e, serie: this.serie });
   }
 
+  /** Écho devant, dans l'axe, que l'on va percuter si rien ne change. */
+  get obstacle(): Echo | null {
+    const A = CONFIG.echos.alerte;
+    let m: Echo | null = null;
+    for (const e of this.echos) {
+      if (e.age < e.traversableJusqua || e.approche < 1.5 || e.distance < 3 || e.distance - 4.4 > e.approche * A.devant || Math.abs(e.gauche) > A.largeur) continue;
+      if (!m || e.distance < m.distance) m = e;
+    }
+    return m;
+  }
+
   /** Écho qui remonte derrière la voiture, s'il faut prévenir. */
   get menace(): Echo | null {
     const A = CONFIG.echos.alerte;
     let m: Echo | null = null;
     for (const e of this.echos) {
-      if (!e.solide || e.distance > -2 || e.distance < -A.distance) continue;
+      if (e.age < e.traversableJusqua - 1 || e.distance > -2 || e.distance < -A.distance) continue;
       if (e.approche < .5 && e.distance < -A.proche) continue;
       if (!m || e.distance > m.distance) m = e;
     }

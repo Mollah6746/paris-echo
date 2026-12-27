@@ -120,7 +120,44 @@ describe('contacts', () => {
     expect(ev.some((e) => e.type === 'glissement')).toBe(true);
     expect(c.chocs).toBe(0);
     expect(v.vitesse).toBeGreaterThan(57);
-    expect(c.echos[0].jeu).toBeGreaterThan(-.15);
+    expect(c.echos[0].jeu).toBeGreaterThan(-CONFIG.echos.tolerance - .15);
+  });
+  it('se dégager d’un contact léger peut donner un frôlement', () => {
+    const { v, c } = face(0, 2, 60, 60);
+    v.trajectoire += .03;
+    for (let i = 0; i < 200; i++) { v.avancer(dt, { direction: i > 40 && i < 70 ? -.4 : 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); }
+    expect([c.chocs, c.frolements]).toEqual([0, 1]);
+  });
+  it('doubler en effleurant la carrosserie donne un frôlement, pas une collision', () => {
+    const { v, c } = face(12, 2 * CONFIG.conduite.demiLargeur - .2, 60, 40);
+    for (let i = 0; i < 120; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); }
+    expect([c.chocs, c.frolements]).toEqual([0, 1]);
+  });
+  it('foncer dans un écho coûte cher : au moins 35 km/h', () => {
+    const { v, c } = face(14, .3, 72, 45), ev: Evenement[] = [];
+    for (let i = 0; i < 120; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); ev.push(...c.evenements.splice(0)); }
+    const choc = ev.find((e) => e.type === 'choc');
+    expect(c.chocs).toBe(1);
+    expect(choc?.type === 'choc' && choc.perte * 3.6).toBeGreaterThan(35);
+  });
+  it('deux échos collés ne comptent qu’un choc', () => {
+    const { v, c, e } = face(12, 0, 60, 30), autre = Object.create(e) as typeof e;
+    autre.solide = true;
+    (autre as unknown as { avancer: () => void }).avancer = () => { /* suit l'autre */ };
+    c.echos.push(autre);
+    for (let i = 0; i < 120; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); }
+    expect(c.chocs).toBe(1);
+  });
+  it('se faire rattraper par l’arrière secoue, sans compter une collision', () => {
+    const { v, c } = face(-14, 0, 40, 65);
+    for (let i = 0; i < 120; i++) { v.avancer(dt, { direction: 0, gaz: 1, frein: 0, drift: false, nitro: false }); c.avancer(dt, v); }
+    expect(c.chocs).toBe(0);
+    expect(v.vitesse).toBeGreaterThan(38);
+  });
+  it('prévient avant de percuter un écho devant', () => {
+    const { v, c } = face(35, 0, 65, 40);
+    v.avancer(dt, { direction: 0, gaz: 0, frein: 0, drift: false, nitro: false }); c.avancer(dt, v);
+    expect(c.obstacle).toBe(c.echos[0]);
   });
   it('un contact de côté violent reste un choc', () => {
     const { v, c } = face(0, 2.6, 60, 60);
