@@ -3,7 +3,7 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CONFIG, type Qualite } from '../config';
 import { CONFORT } from '../coeur/confort';
 import { borner } from '../coeur/maths';
-import { telephone } from '../interface/tactile';
+import { telephone } from '../coeur/appareil';
 
 const SOMMET = 'varying vec2 q; void main() { q = uv; gl_Position = vec4(position.xy, 0., 1.); }';
 

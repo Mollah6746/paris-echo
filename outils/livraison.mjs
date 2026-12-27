@@ -7,7 +7,7 @@ import { extname, join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const partie = process.argv[2], fait = (n) => !partie || partie === n;
-const BASE = '/paris-echo/', TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8' };
+const BASE = '/paris-echo/', TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.jpg': 'image/jpeg', '.png': 'image/png', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json' };
 const lister = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name));
 const contenu = (d) => new Map(lister(d).map((f) => [f.slice(d.length + 1).replaceAll('\\', '/'), readFileSync(f)]));
 const enLigne = contenu('dist'), essai = contenu('dist-essai');

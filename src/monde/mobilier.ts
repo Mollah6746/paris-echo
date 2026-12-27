@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, Vector3, type Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { telephone } from '../coeur/appareil';
 import { hasard } from '../coeur/maths';
 import { COMMERCES, feuillage } from '../rendu/textures';
 import type { Boutique } from './boutiques';
@@ -65,17 +66,20 @@ function terrasse() {
 }
 
 /** Citadine garée, inventée : deux profils extrudés à bords arrondis. */
-export function citadine(leger = false) {
+/** `eclairee` : légers reflets sur la carrosserie et les vitres, veilleuses allumées. */
+export function citadine(leger = false, eclairee = false) {
   const profil = (pts: number[][]) => { const s = new Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); s.closePath(); return s; };
-  const extruder = (pts: number[][], l: number, b: number, c: number) => colorer(new ExtrudeGeometry(profil(pts), { depth: leger ? l : l - b * 2, bevelEnabled: !leger, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(leger ? l / 2 : l / 2 - b)).rotateY(-Math.PI / 2), c);
+  const extruder = (pts: number[][], l: number, b: number, c: number, emis = 0) => colorer(new ExtrudeGeometry(profil(pts), { depth: leger ? l : l - b * 2, bevelEnabled: !leger, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(leger ? l / 2 : l / 2 - b)).rotateY(-Math.PI / 2), c, emis);
   const p = [
-    extruder([[-1.9, .42], [-1.92, .78], [-1.75, .92], [.75, .90], [1.65, .76], [1.86, .58], [1.86, .34], [-1.8, .32]], 1.68, .10, 0xffffff),
-    extruder([[-1.72, .92], [-1.45, 1.36], [-.05, 1.42], [.82, .92]], 1.42, .10, 0x0c1018),
-    extruder([[-1.40, 1.38], [-.05, 1.445], [-.05, 1.455], [-1.38, 1.40]], 1.30, .06, 0xffffff),
+    extruder([[-1.9, .42], [-1.92, .78], [-1.75, .92], [.75, .90], [1.65, .76], [1.86, .58], [1.86, .34], [-1.8, .32]], 1.68, .10, 0xffffff, eclairee ? .035 : 0),
+    extruder([[-1.72, .92], [-1.45, 1.36], [-.05, 1.42], [.82, .92]], 1.42, .10, eclairee ? 0x243250 : 0x0c1018, eclairee ? .3 : 0),
+    extruder([[-1.40, 1.38], [-.05, 1.445], [-.05, 1.455], [-1.38, 1.40]], 1.30, .06, 0xffffff, eclairee ? .07 : 0),
     boite(1.60, .14, .05, 0, .42, 1.95, 0x101218), boite(1.60, .16, .05, 0, .42, -2.0, 0x101218),
   ];
   for (const s of [1, -1]) {
-    p.push(boite(.30, .09, .04, s * .60, .72, 1.86, 0xb8c4d8, .05), boite(.34, .07, .04, s * .60, .78, -2.02, 0x7a0a18, .5));
+    p.push(boite(.30, .09, .04, s * .60, .72, 1.86, 0xb8c4d8, eclairee ? .75 : .05), boite(.34, .07, .04, s * .60, .78, -2.02, eclairee ? 0xc01024 : 0x7a0a18, eclairee ? 1 : .5));
+    // Reflet de la rue le long de l'épaule
+    if (eclairee) p.push(boite(.02, .035, 2.9, s * .85, .80, -.2, 0x9fc4ff, .22));
     if (!leger) p.push(boite(.12, .10, .16, s * .92, .98, .55, 0x14161e));
     for (const z of [1.18, -1.22]) {
       p.push(colorer(new CylinderGeometry(.32, .32, .22, leger ? 7 : 14).rotateZ(Math.PI / 2).translate(s * .76, .32, z), 0x0a0b0e));
@@ -128,7 +132,8 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
   }
   semer(arbre(), materiauObjet({ feuillage: feuillage() }), arbres, 260, 4, { geo: arbre(true), distance: 62 });
   semer(banc(), objet, bancs, 90, 1.5);
-  semer(citadine(), objet, autos, 190, 3, { geo: citadine(true), distance: 38 });
+  const eclairee = telephone();
+  semer(citadine(false, eclairee), objet, autos, 190, 3, { geo: citadine(true, eclairee), distance: 38 });
 
   const tables: Pose[] = [];
   for (const b of boutiques) if (b.ouverte && COMMERCES[b.type].genre === 0) {

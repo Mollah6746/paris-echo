@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "test": "node outils/tests.mjs",
     "captures": "node outils/captures.mjs",
+    "telephone": "vite build && node outils/telephone.mjs",
     "livraison": "npm run build && npm run build:essai && node outils/livraison.mjs"
   },
   "dependencies": {

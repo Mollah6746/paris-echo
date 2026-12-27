@@ -1,4 +1,4 @@
-// Captures des écrans sur ordinateur et téléphone : accueil, conduite au doigt, pause, résultats, partage, statistiques, garage, photo.
+// Captures des écrans sur ordinateur et téléphone (debout, le jeu demande de le tourner) : accueil, réglages, conduite au doigt, pause, résultats, partage, statistiques, garage, photo.
 //   node outils/ecrans.mjs [pc|couche|debout ...]     (sans argument : tout)
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
@@ -27,8 +27,10 @@ try {
       const hors = await p.evaluate(() => [...document.querySelectorAll('button, h1, strong, dd, dt, output, label')].filter((e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e); if (!r.width || s.visibility === 'hidden' || e.closest('#tableau')) return false; for (let x = e; x; x = x.parentElement) if (+getComputedStyle(x).opacity === 0) return false; const zone = e.id !== 'fermer-garage' && e.closest('dialog, #fin, #pause, #garage, #photo-panneau'); return r.left < -1 || r.right > innerWidth + 1 || (!zone && (r.top < -1 || r.bottom > innerHeight + 1)); }).map((e) => e.id || e.textContent.slice(0, 30)));
       if (hors.length) { echec = true; console.log(nom, n, 'dépasse :', hors.join(', ')); }
     };
+    if (nom === 'debout') { await p.evaluate(() => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = 2500; } }); await prendre('tourner'); console.log(nom, 'ok'); await c.close(); continue; }
     await p.evaluate(() => window.jeu.avancer(2));
     await prendre('accueil');
+    if (nom !== 'pc') { await p.evaluate(() => document.getElementById('ouvrir-reglages').click()); await prendre('reglages'); await p.evaluate(() => document.getElementById('reglages').close()); }
     // Un temps reçu par un lien
     await p.evaluate(() => { location.hash = '#temps=montmartre.pave.mfs-m8w-lzy-m2g-lx0.Nora'; });
     await new Promise((r) => setTimeout(r, 200));
@@ -37,8 +39,17 @@ try {
     await p.evaluate(() => { document.getElementById('jour').click(); return new Promise((r) => setTimeout(r, 1500)); });
     await p.evaluate(() => { const j = window.jeu; j.passerA('course'); j.automatique = true; j.demo.prudent = true; for (let i = 0; i < 60 * 260 && !(j.course.tour === 4 && j.course.temps > 9); i++) j.mettreAJour(1 / 60); });
     await prendre('course');
-    if (nom !== 'pc') await p.evaluate(() => { const z = document.getElementById('tactile'), e = (x, y, i) => z.dispatchEvent(new PointerEvent('pointerdown', { clientX: x, clientY: y, pointerId: i, pointerType: 'touch', bubbles: true })); e(150, innerHeight - 90, 11); z.dispatchEvent(new PointerEvent('pointermove', { clientX: 195, clientY: innerHeight - 90, pointerId: 11, pointerType: 'touch', bubbles: true })); const r = document.querySelector('[data-action=drift]').getBoundingClientRect(); e(r.x + 40, r.y + 40, 12); });
-    if (nom !== 'pc') { await prendre('doigts'); await p.evaluate(() => dispatchEvent(new Event('blur'))); }
+    if (nom !== 'pc') {
+      // Pouce gauche posé près du joystick, puis glissé ; pouce droit sur le drift
+      const geste = (type, x, y, id) => p.evaluate((t, X, Y, i) => document.getElementById('tactile').dispatchEvent(new PointerEvent(t, { clientX: X, clientY: Y, pointerId: i, pointerType: 'touch', bubbles: true })), type, x, y, id);
+      const [x, y] = await p.evaluate(() => { const r = document.getElementById('joystick').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+      await geste('pointerdown', x, y, 11); await geste('pointermove', x - 46, y + 6, 11);
+      await prendre('gauche');
+      const [dx, dy] = await p.evaluate(() => { const r = document.querySelector('[data-action=drift]').getBoundingClientRect(); return [r.x + 40, r.y + 40]; });
+      await geste('pointermove', x + 46, y - 8, 11); await geste('pointerdown', dx, dy, 12);
+      await prendre('droite');
+      await p.evaluate(() => dispatchEvent(new Event('blur')));
+    }
     await p.evaluate(() => { document.getElementById('pause').hidden = false; });
     await prendre('pause');
     await p.evaluate(() => { document.getElementById('pause').hidden = true; const j = window.jeu; j.demo.prudent = false; for (let i = 0; i < 60 * 260 && j.etape !== 'resultats'; i++) { j.mettreAJour(1 / 60); if (j.etape === 'replay') j.passerA('resultats'); } j.avancer(3); });

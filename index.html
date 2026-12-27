@@ -104,7 +104,7 @@
       <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>M</kbd> son <kbd>Échap</kbd> pause</p>
     </div>
     <div id="tactile">
-      <div id="volant" aria-hidden="true"><i></i></div>
+      <div id="joystick" aria-hidden="true"><i></i></div>
       <button type="button" tabindex="-1" data-action="frein">Frein</button>
       <button type="button" tabindex="-1" data-action="drift">Drift</button>
       <button type="button" tabindex="-1" data-action="nitro" id="nitro-doigt"><span>Nitro</span></button>
@@ -115,7 +115,8 @@
     <section id="titre">
       <h1><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><i aria-hidden="true">Paris Écho</i><span>Paris Écho</span></h1>
       <p>Cinq tours. Chaque tour bouclé revient courir contre vous.</p>
-      <button id="courir" type="button">Courir</button><button id="ouvrir-garage" class="second" type="button">Garage</button><button id="ouvrir-stats" class="second" type="button">Statistiques</button>
+      <button id="courir" type="button">Courir</button><button id="ouvrir-garage" class="second" type="button">Garage</button><button id="ouvrir-stats" class="second" type="button">Statistiques</button><button id="ouvrir-reglages" class="second au-doigt" type="button">Réglages</button>
+      <div id="ajouter" hidden><p>Pour jouer sans les barres du navigateur : touchez <svg viewBox="0 0 20 24" role="img" aria-label="Partager"><path d="M6 9H3v13h14V9h-3M10 15V2M6 6l4-4 4 4"/></svg>, puis « Sur l’écran d’accueil ».</p><button id="ajouter-fermer" type="button" aria-label="Fermer ce conseil"></button></div>
     </section>
     <div id="choix">
       <button id="jour" type="button">
@@ -138,6 +139,7 @@
       <div>
         <h1>Pause</h1>
         <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button><button id="photo-pause" class="second" type="button">Photo</button><button id="replacer" class="second au-doigt" type="button">Replacer la voiture</button>
+        <div class="direction"></div>
         <div class="volumes">
           <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
           <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
@@ -194,6 +196,26 @@
         <p class="astuces"><span class="au-clavier">Glissez pour tourner, molette pour approcher, Maj et glisser pour décaler, <kbd>H</kbd> pour cacher ce panneau.</span><span class="au-doigt">Glissez pour tourner, pincez pour approcher, glissez à deux doigts pour décaler.</span></p>
       </section>
     </div>
+    <p id="avis" role="status" hidden></p>
+    <template id="modele-direction">
+      <div role="group" aria-label="Direction"><span>Direction</span><button type="button" data-mode="joystick">Joystick</button><button type="button" data-mode="incliner">Incliner</button><button type="button" data-recentrer hidden>Recentrer</button></div>
+      <div role="group" aria-label="Sensibilité"><span>Sensibilité</span><button type="button" data-sensibilite="douce">Douce</button><button type="button" data-sensibilite="normale">Normale</button><button type="button" data-sensibilite="vive">Vive</button></div>
+      <p role="status"></p>
+    </template>
+    <dialog id="reglages" aria-labelledby="reglages-titre">
+      <header><h1 id="reglages-titre">Réglages</h1><button id="reglages-fermer" type="button">Terminé</button></header>
+      <div class="direction"></div>
+      <p id="ajouter-reglages" hidden>Pour jouer sans les barres du navigateur, ajoutez le jeu à l’écran d’accueil : bouton Partager, puis « Sur l’écran d’accueil ». Vos records y repartent de zéro.</p>
+    </dialog>
+    <dialog id="tourner" aria-labelledby="tourner-titre">
+      <svg viewBox="0 0 220 220" aria-hidden="true">
+        <g class="echos"><rect style="--n:3;--c:#ffa02e" x="74" y="38" width="72" height="144" rx="13"/><rect style="--n:2;--c:#ff2a9d" x="74" y="38" width="72" height="144" rx="13"/><rect style="--n:1;--c:#ff1a1a" x="74" y="38" width="72" height="144" rx="13"/></g>
+        <g class="appareil"><rect x="74" y="38" width="72" height="144" rx="13"/><path d="M102 47h16"/><path class="route" d="M86 66L118 104M86 154L118 116M86 110h9M103 110h6"/></g>
+      </svg>
+      <h1 id="tourner-titre">Tournez votre téléphone</h1>
+      <p>Paris Écho se joue en paysage. La course vous attend.</p>
+      <button id="tourner-paysage" type="button">Passer en paysage</button>
+    </dialog>
     <dialog id="partage" aria-labelledby="partage-nom-titre">
       <h1 id="partage-nom-titre">Partager ce temps</h1>
       <p id="partage-texte"></p>

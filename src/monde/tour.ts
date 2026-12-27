@@ -5,6 +5,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import { CONFORT } from '../coeur/confort';
+import { telephone } from '../coeur/appareil';
 import { amortir, borner, hasard } from '../coeur/maths';
 import { feuillage, normaleBitume } from '../rendu/textures';
 import { COMMUN, materiau, materiauObjet, type Source } from './commun';
@@ -12,6 +13,7 @@ import type { Points } from './decor';
 import { colorer } from './geometrie';
 import { arbre } from './mobilier';
 import { lanterne } from './montmartre';
+import { ailes } from './palais';
 import { PARVIS, type Piste } from './piste';
 import { DETAIL, Semis } from './semis';
 
@@ -400,7 +402,8 @@ export function creerTour(piste: Piste, anisotropie: number, points: Points, sou
     travees.push(new Matrix4().compose(p.set(x + s * 6, 0, z), q.setFromAxisAngle(Y, cap), UN));
     if (i % 3 === 1) sources.push({ x: x - s * 1, z: z + 2, couleur: AMBRE, force: 1, hauteur: 6 });
   }
-  semis.push(new Semis(travee(), droit, travees, { rayon: 9, portee: 420 }));
+  // Sur téléphone, le palais est d'un seul tenant : sans anticrénelage, les marches entre travées se voyaient
+  if (telephone()) ajouter(ailes(piste), droit); else semis.push(new Semis(travee(), droit, travees, { rayon: 9, portee: 420 }));
   const bassins: Matrix4[] = [], jets: { p: Vector3; h: number }[] = [];
   for (const s of [1, -1]) for (let i = 0; i < 9; i++) {
     const x = s * 27.5, z = -34 + i * 12;

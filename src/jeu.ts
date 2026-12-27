@@ -62,6 +62,8 @@ export class Jeu {
   private replay: Replay | null = null;
   private tempsReplay = 0;
   private chiffre = 0;
+  /** Temps restant du court décompte qui rend la main après une interruption. */
+  private reprise = 0;
   /** Flou de vitesse de l'image ; nul quand la caméra est posée au bord de la piste. */
   private flou = 1;
   private gaz = false;
@@ -298,7 +300,7 @@ export class Jeu {
   passerA(e: Etape) {
     const avant = this.etape;
     this.etape = e;
-    this.tempsEtape = 0;
+    this.tempsEtape = this.reprise = 0;
     this.chiffre = 0;
     document.body.dataset.etape = e;
     const lieu = this.piste.definition.accueil;
@@ -313,6 +315,15 @@ export class Jeu {
     if (e === 'resultats') { this.affichage.afficherFin(this.releve); this.onResultats(); } else this.affichage.fermerFin();
     if (e === 'intro' || e === 'replay' || e === 'garage' || (e === 'decompte' && avant === 'resultats')) this.affichage.voiler();
   }
+
+  /** Téléphone remis en paysage : la course reprend là où elle en était, après un court décompte. */
+  reprendreCourse() {
+    if (this.etape === 'decompte') this.passerA('decompte');
+    else if (this.etape === 'course') { this.reprise = CONFIG.cinema.reprise * 3; this.chiffre = 0; }
+  }
+
+  /** Décompte en cours : la direction inclinée règle son centre. */
+  get enDecompte() { return this.etape === 'decompte' || this.reprise > 0; }
 
   private lancerReplay() {
     this.tempsReplay = 0;
@@ -361,6 +372,14 @@ export class Jeu {
 
   /** Avance la simulation à pas fixe, puis tout le visuel, interpolé entre deux pas. */
   mettreAJour(reel: number) {
+    if (this.reprise > 0 && reel > 0) {
+      const n = Math.ceil(this.reprise / CONFIG.cinema.reprise);
+      if (n !== this.chiffre) { this.chiffre = n; this.affichage.decompte(n); this.son.bip(false); }
+      if ((this.reprise -= reel) <= 0) { this.reprise = 0; this.affichage.decompte(0); this.son.bip(true); }
+      this.affichage.mettreAJour(this.vehicule, reel);
+      this.onImage();
+      return;
+    }
     this.avancerEtape(reel);
     if (this.etape === 'garage') {
       this.garage!.mettreAJour(reel, this.voiture, this.neon, this.vue.camera);

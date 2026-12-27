@@ -145,6 +145,8 @@ export const CONFIG = {
     ralentiArrivee: 0.2,
     /** Secondes entre deux chiffres du compte à rebours. */
     decompte: 0.8,
+    /** Même chose quand la course reprend, téléphone remis en paysage. */
+    reprise: 0.6,
     /** Retour de la caméra derrière la voiture après l'introduction. */
     fondu: 0.9,
     /** Durée d'un plan du replay, et vitesse du temps sur un frôlement ou un choc. */
@@ -260,8 +262,25 @@ export const CONFIG = {
     },
   },
 
-  /** Commandes au doigt : course du pouce gauche (px) pour braquer à fond, zone morte, et douceur au centre (1 = linéaire). */
-  tactile: { course: 62, zoneMorte: 0.08, douceur: 1.35 },
+  tactile: {
+    cle: 'paris-echo:direction',
+    /** Glissement du pouce (px) pour braquer à fond ; au-delà de `debord` fois cette course, le joystick suit le pouce. */
+    course: 50,
+    debord: 1.3,
+    /** Part du geste sans effet, autour du centre. */
+    zoneMorte: 0.08,
+    /** Douceur au centre (1 : linéaire), à l'arrêt, puis à la vitesse maximale. En drift : plus direct, et plus fort. */
+    douceur: 1.25,
+    douceurVitesse: 2,
+    douceurDrift: 1,
+    forceDrift: 1.25,
+    /** Force du geste selon la sensibilité choisie. */
+    sensibilites: { douce: 0.75, normale: 1, vive: 1.4 },
+    /** Durée du retour au centre quand on lâche (s). */
+    retour: 0.18,
+    /** Mode « Incliner » : degrés pour braquer à fond, lissage (s), décalage maximal du centre (degrés), attente du capteur (ms). */
+    inclinaison: { course: 26, lissage: 0.06, neutreMax: 30, attente: 1200 },
+  },
 
   ambiance: {
     densiteBrume: 0.0052,

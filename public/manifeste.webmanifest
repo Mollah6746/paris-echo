@@ -1,0 +1,16 @@
+{
+  "name": "Paris Écho",
+  "short_name": "Paris Écho",
+  "description": "Cinq tours de nuit dans Paris. Chaque tour bouclé revient courir contre vous.",
+  "lang": "fr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#060b1f",
+  "theme_color": "#060b1f",
+  "icons": [
+    { "src": "icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

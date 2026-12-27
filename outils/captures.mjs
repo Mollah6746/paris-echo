@@ -1,5 +1,5 @@
 // Captures reproductibles et coût de chaque image :
-//   node outils/captures.mjs [--qualite=moyenne] [--circuit=montmartre] [--mesure] [vue ...]     (m350 : en course à 350 m du départ)
+//   node outils/captures.mjs [--qualite=moyenne] [--circuit=montmartre] [--mesure] [--telephone] [vue ...]     (m350 : en course à 350 m du départ)
 import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -58,7 +58,7 @@ await serveur.listen();
 const navigateur = await puppeteer.launch({
   ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
-  defaultViewport: { width: 1920, height: 1080 },
+  defaultViewport: option('telephone') ? { width: 844, height: 390, deviceScaleFactor: 2.5, isMobile: true, hasTouch: true, isLandscape: true } : { width: 1920, height: 1080 },
 });
 let echec = false;
 try {

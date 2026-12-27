@@ -51,12 +51,16 @@ Le jeu propose en plus un défi du jour identique pour tous, un lien pour envoye
 
 ### Sur téléphone
 
-Tenez le téléphone à l'horizontale. La voiture accélère toute seule.
+Le jeu se joue en paysage : debout, il se met en pause et attend que vous tourniez le téléphone. La voiture accélère toute seule.
 
 | Geste | Action |
 | --- | --- |
-| Pouce gauche posé, puis glissé | Tourner, plus ou moins fort |
+| Joystick, pouce gauche | Tourner, plus ou moins fort |
 | Boutons de droite | Drift, nitro et frein ; le pouce passe de l'un à l'autre sans se lever |
+
+Dans **Réglages**, ou dans la pause, vous pouvez conduire en inclinant le téléphone comme un volant, et choisir une direction douce, normale ou vive.
+
+Sur iPhone, ajoutez le jeu à l'écran d'accueil (bouton Partager, puis « Sur l'écran d'accueil ») pour jouer sans les barres du navigateur.
 
 ## Appareils compatibles
 
