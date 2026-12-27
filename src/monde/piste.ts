@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
-import { borner } from '../coeur/maths';
+import { CONFIG } from '../config';
+import { borner, lisser } from '../coeur/maths';
 
 export interface DefinitionPiste {
   /** Clé des records dans ce navigateur : ne jamais la changer. */
@@ -19,6 +20,13 @@ export interface DefinitionPiste {
   accueil?: { distance: number; vers: readonly [number, number] };
   /** Longe la Seine et passe sous le pont. */
   quai?: boolean;
+  /** Voie rapide : chaussée d'en face, tunnels, portiques et tours. */
+  rapide?: {
+    /** Tunnels [début, fin], en mètres depuis la ligne. */
+    tunnels: ReadonlyArray<readonly [number, number]>;
+    /** Ponts qui enjambent la voie ; `metro` : une rame y passe. */
+    ponts: ReadonlyArray<{ d: number; metro?: boolean }>;
+  };
 }
 
 export interface Reperage {
@@ -56,12 +64,12 @@ export class Relief {
     const { x, z } = piste, x0 = Math.min(...x) - marge, z0 = Math.min(...z) - marge;
     this.x0 = x0; this.z0 = z0;
     this.maille = Math.max(Math.max(...x) + marge - x0, Math.max(...z) + marge - z0) / (N - 1);
-    const libres = D.libres ?? [];
+    const libres = D.libres ?? [], pas = Math.max(4, Math.round(L / 360));
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const px = x0 + i * this.maille, pz = z0 + j * this.maille;
       let p = 0, t = 0;
       const peser = (qx: number, qz: number, y: number, force: number) => { const d = (px - qx) ** 2 + (pz - qz) ** 2 + 4, w = force / (d * d * d); p += w; t += w * y; };
-      for (let k = 0; k < L; k += 4) peser(x[k], z[k], a[k], 1);
+      for (let k = 0; k < L; k += pas) peser(x[k], z[k], a[k], 1);
       for (const [qx, qz, y] of libres) peser(qx, qz, y, 30);
       this.h[j * N + i] = t / p;
     }
@@ -134,6 +142,16 @@ export class Piste {
       const a = (i + n - 4) % n, b = (i + 4) % n;
       this.pente[i] = (this.hauteur(this.x[b], this.z[b]) - this.hauteur(this.x[a], this.z[a])) / (8 * this.pas);
     }
+  }
+
+  /** Réglages de l'aspiration sur ce circuit. */
+  get aspiration() { return this.definition.rapide ? CONFIG.echos.aspirationRapide : CONFIG.echos.aspiration; }
+
+  /** Part de tunnel à cette distance : 0 dehors, 1 bien à l'intérieur. */
+  tunnel(d: number) {
+    let t = 0;
+    for (const [a, b] of this.definition.rapide?.tunnels ?? []) t = Math.max(t, lisser(a - 6, a + 10, d) * lisser(b + 6, b - 10, d));
+    return t;
   }
 
   /** Altitude du sol. */
@@ -216,4 +234,18 @@ export const MONTMARTRE: DefinitionPiste = {
   ],
 };
 
-export const CIRCUITS: readonly DefinitionPiste[] = [PISTE_ESSAI, MONTMARTRE];
+/** Le grand anneau : pointe sur la ligne droite, long tunnel en courbe, deux sorties serrées pour le drift. */
+export const PERIPHERIQUE: DefinitionPiste = {
+  cle: 'peripherique', accueil: { distance: 1390, vers: [648, 182] }, nom: 'Périphérique',
+  resume: 'Tunnels et pleine vitesse. Pour l’aspiration.',
+  largeur: 21, sol: 'bitume',
+  points: [
+    [0, -40, 7], [0, 120, 7], [0, 290, 6], [10, 425, 2], [58, 548, -3], [155, 632, -5], [285, 655, -5], [398, 603, -3], [468, 495, 1], [500, 370, 4],
+    [558, 266, 5], [630, 204, 5], [664, 138, 4], [646, 86, 3], [598, 66, 2], [530, 72, 1], [415, 84, -3], [295, 56, -4], [205, -24, -4], [166, -130, 0], [150, -230, 2],
+    [136, -298, 3], [112, -345, 3], [68, -361, 3], [28, -337, 3], [6, -276, 3], [0, -190, 4],
+  ],
+  libres: [[-120, 0, -5], [-120, 180, -5], [-110, -150, -3], [150, 250, -3], [300, 350, -4], [620, 430, -2], [740, 60, -3], [330, -180, -3]],
+  rapide: { tunnels: [[610, 960], [1890, 2090]], ponts: [{ d: 265, metro: true }, { d: 1235 }, { d: 1745 }] },
+};
+
+export const CIRCUITS: readonly DefinitionPiste[] = [PISTE_ESSAI, MONTMARTRE, PERIPHERIQUE];

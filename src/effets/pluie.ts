@@ -20,7 +20,7 @@ export class Pluie {
     this.maillage = new Mesh(g, materiau({
       transparent: true, depthWrite: false, blending: AdditiveBlending, side: 2, uniforms: this.u,
       vertexShader: /* glsl */ `
-        attribute vec3 graine; uniform vec3 centre, chute, trait; uniform float force, quai; varying float a; varying vec3 c; varying vec2 q;
+        attribute vec3 graine; uniform vec3 centre, chute, trait; uniform float force, quai, abri; varying float a; varying vec3 c; varying vec2 q;
         void main() {
           const vec3 T = vec3(26., 11., 26.);
           vec3 p = mod(graine * T + chute - centre, T) - T * .5 + centre;
@@ -36,7 +36,7 @@ export class Pluie {
           vec3 L = lumiere(p.xz);
           c = vec3(.055, .070, .13) + L * .30 * smoothstep(-1., 6., yp);
           bool pont = quai > .5 && abs(p.z - ${SEINE.pont.toFixed(1)}) < ${SEINE.pontDemi.toFixed(1)} && p.x < 46. && p.y < 8.5;
-          a = pont || yp < 0. || h.z > -.6 || b.z > -.4 ? 0. : force * smoothstep(.6, 2.5, prof) * smoothstep(17., 9., prof);
+          a = pont || abri > .99 || yp < 0. || h.z > -.6 || b.z > -.4 ? 0. : force * (1. - abri) * smoothstep(.6, 2.5, prof) * smoothstep(17., 9., prof);
           gl_Position = projectionMatrix * m;
           if (a <= 0.) gl_Position = vec4(2., 2., 2., 1.);
         }`,

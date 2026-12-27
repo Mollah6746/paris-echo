@@ -163,7 +163,7 @@ export class Vehicule {
         : Math.max(-C.vitesseMarcheArriere, this.vitesse - 9 * dt);
       return;
     }
-    const A = CONFIG.echos.aspiration;
+    const A = this.piste.aspiration;
     const plafond = (1 + A.vitesse * this.aspiration) * (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
       * (1 - C.drift.perteVitesse * travers - 0.05 * Math.abs(this.direction));
     if (cmd.gaz > 0 || this.nitroActive) {

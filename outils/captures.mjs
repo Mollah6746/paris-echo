@@ -24,6 +24,7 @@ const VUES = {
   'serie2': { evenement: 'frolement', serie: 2, s: .2, hud: 1 },
   'serie4': { evenement: 'frolement', serie: 4, s: .2, hud: 1 },
   'glissement': { evenement: 'glissement', s: .08, hud: 1 },
+  'pointe': { d: 395, v: 92, t: .5, force: { nitro: true }, nitro: 1, hud: 1 },
   'choc': { evenement: 'choc', s: .1, hud: 1 },
   'fin': { etape: 'resultats', s: 3, hud: 1 },
   // Scènes : étape, secondes écoulées dans l'étape
@@ -43,7 +44,9 @@ const VUES = {
 };
 const args = process.argv.slice(2), option = (n) => args.find((a) => a.startsWith(`--${n}`));
 const demandees = args.filter((a) => !a.startsWith('--'));
-for (const n of demandees) if (/^m\d+$/.test(n)) VUES[n] = { d: Number(n.slice(1)), v: 34, t: .9, auto: 1, hud: 1 };
+for (const n of demandees) if (/^m\d+$/.test(n)) VUES[n] = { d: Number(n.slice(1)), v: args.includes('--circuit=peripherique') ? 72 : 34, t: .9, auto: 1, hud: 1 };
+// t12 : au tour 5, 12 s après la ligne, derrière les 4 échos
+for (const n of demandees) if (/^t\d+$/.test(n)) VUES[n] = { tour: 5, s: Number(n.slice(1)), hud: 1, prudent: 1 };
 const circuit = option('circuit')?.split('=')[1];
 const vues = Object.entries(VUES).filter(([n]) => !demandees.length || demandees.includes(n));
 const qualite = option('qualite')?.split('=')[1] ?? 'moyenne';
@@ -63,7 +66,7 @@ try {
   page.on('pageerror', (e) => { echec = true; console.log('[exception]', e.message); });
   const t0 = Date.now();
   await page.goto(`${serveur.resolvedUrls.local[0]}?manuel&auto&qualite=${qualite}${circuit ? `&circuit=${circuit}` : ''}`);
-  await page.waitForFunction('window.jeu', { timeout: 30000 });
+  await page.waitForFunction('window.jeu?.voiture', { timeout: 40000 });
   console.log(`chargement ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   for (const [nom, vue] of vues) {
     await page.evaluate((v) => {

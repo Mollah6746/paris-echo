@@ -65,7 +65,7 @@ function terrasse() {
 }
 
 /** Citadine garée, inventée : deux profils extrudés à bords arrondis. */
-function citadine(leger = false) {
+export function citadine(leger = false) {
   const profil = (pts: number[][]) => { const s = new Shape(); pts.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); s.closePath(); return s; };
   const extruder = (pts: number[][], l: number, b: number, c: number) => colorer(new ExtrudeGeometry(profil(pts), { depth: leger ? l : l - b * 2, bevelEnabled: !leger, bevelSize: b, bevelThickness: b, bevelSegments: 1 }).translate(0, 0, -(leger ? l / 2 : l / 2 - b)).rotateY(-Math.PI / 2), c);
   const p = [

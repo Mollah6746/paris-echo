@@ -15,6 +15,8 @@ export const COMMUN = {
   zoneHauteur: { value: new Vector4(0, 0, 1, 2) },
   /** 1 sur le circuit des quais : la pluie s'arrête sous le pont. */
   quai: { value: 1 },
+  /** 1 en plein tunnel : plus une goutte. */
+  abri: { value: 0 },
   carteLumiere: { value: null as Texture | null },
   carteZone: { value: new Vector4(0, 0, 1, 1) },
   brume: { value: new Color(P.brume) },

@@ -109,6 +109,7 @@ export class Jeu {
     decor.activer();
     this.piste = this.cinema.piste = decor.piste;
     this.vehicule = new Vehicule(this.piste);
+    this.vue.ajout = d.rapide ? CONFIG.camera.rapide : { champ: 0, hauteur: 0 };
     this.records = new Records(d.cle, !this.demonstration);
     this.course = new Course(this.piste, this.records);
     const prudent = this.demo?.prudent ?? false;
@@ -296,6 +297,7 @@ export class Jeu {
     this.vue.camera.updateMatrixWorld();
     const oeil = COMMUN.oeil.value.copy(this.vue.camera.position);
     oeil.y -= SOL.hauteur(oeil.x, oeil.z);
+    COMMUN.abri.value = this.piste.tunnel(v.repere.distance);
     this.decor.animer(dt);
     this.decor.mettreAJour(this.voiture.groupe.position, this.vue.camera);
     this.voiture.eclairer(this.vue.camera.position);
@@ -307,7 +309,8 @@ export class Jeu {
     this.affichage.mettreAJour(v, reel);
     const e = this.etape;
     this.son.mettreAJour(v, {
-      abrite: !!this.piste.definition.quai && v.x < 46 && Math.abs(v.z - SEINE.pont) < SEINE.pontDemi,
+      tunnel: COMMUN.abri.value,
+      abrite: COMMUN.abri.value > .5 || !!this.piste.definition.quai && v.x < 46 && Math.abs(v.z - SEINE.pont) < SEINE.pontDemi,
       allure: this.allure, gaz: this.gaz, couches: 1 + this.course.echos.length,
       conduite: e === 'titre' ? 0 : e === 'intro' ? (this.tempsEtape > INSTANT_PHARES ? .7 : 0) : e === 'replay' ? .5 : e === 'resultats' ? .16 : 1,
     });
@@ -348,7 +351,7 @@ export class Jeu {
     }
   }
 
-  dessiner(dt: number) { this.rendu.dessiner(dt, this.flou * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
+  dessiner(dt: number) { this.rendu.dessiner(dt, this.flou * (this.piste.definition.rapide ? CONFIG.camera.rapide.flou : 1) * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
 
   /** Avance de s secondes à 60 images/s sans dessiner (captures reproductibles). */
   avancer(s: number) { for (let i = 0; i < s * 60; i++) this.mettreAJour(1 / 60); }

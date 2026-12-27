@@ -42,6 +42,9 @@ button:focus-visible { outline: 3px solid var(--ambre); outline-offset: 4px; }
 #course .meilleur { color: var(--discret); }
 #course .meilleur strong { color: var(--texte); font-weight: 600; margin-left: 5px; }
 #carte { position: absolute; top: 20px; right: 28px; width: 200px; height: 200px; }
+/* Voile sous les chiffres et la mini-carte : invisible sur le ciel, il garde la lecture nette sous les rampes des tunnels */
+#course::before { content: ""; position: absolute; z-index: -1; inset: -60px -90px -50px -70px; background: radial-gradient(closest-side, #050918d0 35%, #05091800); }
+#carte { background: radial-gradient(closest-side, #050918b8 45%, #05091800); }
 #message, #recompense, #contresens { position: absolute; left: 0; right: 0; text-align: center; opacity: 0; font-style: italic; transition: opacity .25s; }
 #message { top: 23%; }
 #message strong { display: block; font-size: 54px; line-height: 1.05; font-weight: 600; color: var(--c); font-variant-numeric: tabular-nums; }
@@ -89,7 +92,7 @@ button.second { margin-left: 14px; background: #24356e; color: var(--texte); }
 #voile.visible { animation: ouvrir .8s ease-out; }
 @keyframes ouvrir { from { opacity: 1; } 25% { opacity: 1; } }
 #titre { position: fixed; left: max(6vw, 24px); right: 24px; bottom: 11vh; pointer-events: none; text-shadow: 0 1px 12px #030612; transition: opacity .3s; }
-#titre h1 { font-size: clamp(60px, 12vw, 190px); line-height: .9; font-weight: 600; font-style: italic; letter-spacing: -.03em; margin: 0 0 22px -.04em; position: relative; text-shadow: none; white-space: nowrap; }
+#titre h1 { font-size: clamp(60px, 8.5vw, 190px); line-height: .9; font-weight: 600; font-style: italic; letter-spacing: -.03em; margin: 0 0 22px -.04em; position: relative; text-shadow: none; white-space: nowrap; }
 #titre h1 span { position: relative; }
 #titre h1 i { position: absolute; left: 0; top: 0; color: var(--c); translate: calc(var(--n) * .028em) calc(var(--n) * -.05em); }
 #titre h1 i:nth-child(1) { --n: 4; --c: #3dff7a; } #titre h1 i:nth-child(2) { --n: 3; --c: #ffa02e; } #titre h1 i:nth-child(3) { --n: 2; --c: #ff2a9d; } #titre h1 i:nth-child(4) { --n: 1; --c: #ff1a1a; }
@@ -125,17 +128,18 @@ button.discret:hover { color: var(--neon); }
 @media (prefers-reduced-motion: reduce) { #lueur.visible, #recompense[data-rang='4'].visible span { animation: none; } }
 
 /* Choix du circuit : le vrai circuit s'affiche derrière, chaque carte montre son tracé en mouvement */
-#circuits { position: fixed; right: max(4vw, 24px); bottom: 11vh; display: flex; gap: 20px; transition: opacity .3s; }
+#circuits { position: fixed; right: max(4vw, 24px); bottom: 11vh; display: flex; gap: 14px; transition: opacity .3s; }
 body:not([data-etape=titre]) #circuits { opacity: 0; visibility: hidden; }
-.circuit { display: block; width: min(330px, 40vw); padding: 0 0 16px; text-align: left; color: var(--texte); background: #070c22d9; transform: none; border-bottom: 4px solid #2a3a70; transition: background .2s, border-color .2s; }
+.circuit { display: block; width: min(268px, 15.2vw); padding: 0 0 16px; text-align: left; color: var(--texte); background: #070c22d9; transform: none; border-bottom: 4px solid #2a3a70; transition: background .2s, border-color .2s; }
 .circuit:hover { background: #0e1740ee; }
 .circuit[aria-pressed=true] { border-color: var(--neon); background: #0b1334f2; }
 .circuit canvas { width: 100%; aspect-ratio: 330 / 150; opacity: .55; transition: opacity .3s; }
 .circuit[aria-pressed=true] canvas, .circuit:hover canvas { opacity: 1; }
-.circuit strong { display: block; padding: 0 18px; font-size: 28px; line-height: 1.2; font-weight: 600; font-style: italic; }
-.circuit span { display: block; padding: 0 18px; font-size: 15px; color: var(--discret); }
+.circuit strong { display: block; padding: 0 16px; font-size: clamp(20px, 1.4vw, 27px); white-space: nowrap; line-height: 1.2; font-weight: 600; font-style: italic; }
+.circuit span { display: block; padding: 0 16px; font-size: 15px; color: var(--discret); }
 .circuit .temps { margin-top: 10px; font-variant-numeric: tabular-nums; }
 .circuit .temps b { color: var(--texte); font-weight: 600; font-size: 19px; margin-left: 5px; }
 #circuits.occupe .circuit { cursor: progress; }
-@media (max-width: 1100px) { #titre { bottom: auto; top: 9vh; } #circuits { left: 24px; right: 24px; bottom: 24px; } .circuit { flex: 1; } }
+@media (max-width: 1100px) { #titre { bottom: auto; top: 9vh; } #circuits { left: 24px; right: 24px; bottom: 24px; } .circuit { flex: 1; min-width: 0; } }
+@media (max-width: 560px) { #circuits { gap: 8px; left: 12px; right: 12px; } .circuit strong { font-size: 16px; padding: 0 10px; } .circuit span { padding: 0 10px; font-size: 13px; } .circuit span:not(.temps) { display: none; } }
 @media (max-height: 640px) and (max-width: 1100px) { #titre { top: 4vh; } #titre h1 { font-size: 54px; margin-bottom: 10px; } #titre button { margin-top: 10px; } .circuit { width: 200px; flex: none; padding-bottom: 8px; } .circuit canvas { aspect-ratio: 330 / 120; } .circuit strong { font-size: 21px; } .circuit span:not(.temps) { display: none; } .circuit .temps { margin-top: 2px; } #circuits { left: auto; } }

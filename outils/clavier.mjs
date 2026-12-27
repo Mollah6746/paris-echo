@@ -1,5 +1,5 @@
 // Essai au clavier, dans la vraie boucle du jeu : titre, introduction, son, arrivée, replay, départ, nitro, replacement, marche arrière, pause, recommencer.
-//   node outils/clavier.mjs
+//   node outils/clavier.mjs [course|circuits]     (sans argument : les deux parties)
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
@@ -7,6 +7,7 @@ const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 
 await serveur.listen();
 const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
 let echecs = 0;
+const partie = process.argv[2];
 const verifier = (nom, ok, detail) => { if (!ok) echecs++; console.log(ok ? 'ok   ' : 'ÉCHEC', nom, '|', JSON.stringify(detail)); };
 try {
   const p = await nav.newPage(), erreurs = [], attendre = (ms) => new Promise((r) => setTimeout(r, ms)), clavier = p.keyboard;
@@ -30,8 +31,10 @@ try {
   }, ms);
   verifier('écran-titre, sans son avant une touche', await etape() === 'titre' && await p.evaluate(() => !window.jeu.son.contexte), await etape());
   const circuit = () => p.evaluate(() => [document.body.dataset.etape, window.jeu.piste.definition.cle, document.querySelector('.circuit[aria-pressed=true] strong').textContent, localStorage.getItem('paris-echo:circuit')]);
+  let c;
+  if (partie !== 'circuits') {
   await clavier.press('ArrowRight'); await attendre(2500);
-  let c = await circuit();
+  c = await circuit();
   verifier('une flèche choisit Montmartre sans quitter le titre', c[0] === 'titre' && c[1] === 'montmartre' && c[2] === 'Montmartre' && c[3] === 'montmartre', c);
   await p.click('.circuit:first-child'); await attendre(800); c = await circuit();
   verifier('un clic sur une carte revient aux quais', c[0] === 'titre' && c[2] === 'Quais de Seine', c);
@@ -77,13 +80,24 @@ try {
   verifier('la pause fige le chrono', e.pause && e.chrono === a.chrono, e);
   await p.click('#recommencer'); await attendre(300); e = await lire();
   verifier('Recommencer remet tout à zéro', !e.pause && e.chrono === 0 && e.tour === '1/5', e);
+  }
   // Montmartre : sa course et ses temps à lui
-  await p.click('canvas'); await clavier.press('Escape'); await attendre(200); await p.click('#menu-pause'); await attendre(300);
+  if (partie !== 'course') {
+  const finir = () => p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; j.passerA('resultats'); });
+  if (partie) { await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course'); await finir(); await attendre(300); await p.click('#menu'); await attendre(300); }
+  else { await p.click('canvas'); await clavier.press('Escape'); await attendre(200); await p.click('#menu-pause'); await attendre(300); }
   await clavier.press('KeyD'); await attendre(1500); await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
-  await p.evaluate(() => { const j = window.jeu; j.automatique = true; for (let i = 0; i < 60 * 260 && j.etape === 'course'; i++) j.mettreAJour(1 / 60); j.automatique = false; j.passerA('resultats'); });
+  await finir();
   await attendre(300); await p.click('#menu'); await attendre(400);
   c = await p.evaluate(() => [document.body.dataset.etape, ...[...document.querySelectorAll('.circuit b')].map((x) => x.textContent)]);
   verifier('un meilleur temps par circuit, affiché sur les cartes', c[0] === 'titre' && c[1] !== '–' && c[2] !== '–' && c[1] !== c[2], c);
+  // Périphérique : troisième carte, tunnel, résonance du moteur
+  await p.click('.circuit:nth-child(3)'); await p.waitForFunction(() => window.jeu.piste.definition.cle === 'peripherique', { timeout: 30000 });
+  await p.click('#courir'); await attendre(700); await clavier.press('Enter'); await jusque('course');
+  const lieu = async (d) => { await p.evaluate((x) => { const j = window.jeu; j.replacer(x, 0); j.vehicule.vitesse = 60; }, d); await clavier.down('KeyW'); await attendre(900); const x = { resonance: await p.evaluate(() => +window.jeu.son.resonance.gain.value.toFixed(2)), ...await niveau(500) }; await clavier.up('KeyW'); return x; };
+  const dehors = await lieu(80), tunnel = await lieu(690);
+  verifier('le moteur résonne en tunnel et seulement là, sans saturer', dehors.resonance < .05 && tunnel.resonance > 1 && tunnel.crete < 1, { dehors, tunnel });
+  }
   verifier('aucune erreur dans la console', !erreurs.length, erreurs);
 } finally { await nav.close(); await serveur.close(); }
 process.exit(echecs ? 1 : 0);

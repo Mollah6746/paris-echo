@@ -173,7 +173,7 @@ export class Course {
   }
 
   private rencontrer(dt: number, v: Vehicule) {
-    const E = CONFIG.echos, A = E.aspiration, sin = Math.sin(v.trajectoire), cos = Math.cos(v.trajectoire);
+    const E = CONFIG.echos, A = this.piste.aspiration, sin = Math.sin(v.trajectoire), cos = Math.cos(v.trajectoire);
     // Arrêté, à contresens ou course finie : tout se traverse.
     const contact = this.phase === 'course' && v.vitesse > E.vitesseMinContact && !this.contresens;
     let aspire: Echo | null = null;
@@ -215,6 +215,7 @@ export class Course {
     this.aspire = aspire;
     const vise = aspire ? melanger(1, A.forceLoin, aspire.distance / A.max) : 0;
     v.aspiration = avancerVers(v.aspiration, vise, vise > v.aspiration ? dt / A.montee : dt / A.descente);
+    if (aspire && A.nitro && !v.nitroActive) v.nitro = Math.min(1, v.nitro + A.nitro * v.aspiration * dt);
     if (this.serie && this.horloge > this.finSerie) this.serie = 0;
   }
 

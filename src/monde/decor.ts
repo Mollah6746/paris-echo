@@ -12,24 +12,26 @@ import { colorer } from './geometrie';
 import { Semis } from './semis';
 import { creerMobilier } from './mobilier';
 import { creerMontmartre, lanterne } from './montmartre';
+import { GLSL_TUNNEL, creerPeripherique, immeublesRapides, tunnelsGLSL } from './peripherique';
 import { Relief, SEINE, type Piste } from './piste';
 import { creerSeine } from './seine';
 
 export type Points = { p: Vector3; c: Color; t: number; reflet: boolean }[];
 const Y = new Vector3(0, 1, 0), UN = new Vector3(1, 1, 1);
 
-/** Fait glisser un profil [écart, hauteur] le long du circuit. UV en mètres. */
-export function balayer(piste: Piste, profil: ReadonlyArray<readonly [number, number]>, pas = 2): BufferGeometry {
-  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
-  const n = Math.floor(piste.n / pas), k = profil.length, p = new Vector3();
+/** Fait glisser un profil [écart, hauteur] le long du circuit, ou de `de` à `a` mètres. UV en mètres. */
+export function balayer(piste: Piste, profil: ReadonlyArray<readonly [number, number]>, pas = 2, de = 0, a = piste.longueur): BufferGeometry {
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [], rail: number[] = [];
+  const n = Math.max(1, Math.floor((a - de) / piste.pas / pas)), k = profil.length, p = new Vector3();
   for (let j = 0; j <= n; j++) {
-    const d = (j / n) * piste.longueur;
+    const d = de + (j / n) * (a - de), c = Math.floor(d / piste.pas) % piste.n;
     let u = 0;
     profil.forEach(([e, y], i) => {
       if (i) u += Math.hypot(e - profil[i - 1][0], y - profil[i - 1][1]);
       piste.point(d, e, p);
       pos.push(p.x, y, p.z);
       uv.push(u, d);
+      rail.push(e, piste.tx[c], piste.tz[c]);
     });
   }
   for (let j = 0; j < n; j++) for (let i = 0; i < k - 1; i++) {
@@ -39,28 +41,31 @@ export function balayer(piste: Piste, profil: ReadonlyArray<readonly [number, nu
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  // Écart à l'axe et direction de la piste, pour les reflets calculés dans son repère
+  g.setAttribute('rail', new Float32BufferAttribute(rail, 3));
   g.setIndex(idx);
   return g;
 }
 
 /** Route mouillée : lumière précalculée, reflets des lampadaires proches, fils lumineux et phares. */
-function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves: boolean) {
+function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves: boolean, tunnels: Vector4 | null) {
   const N = CONFIG.ambiance.lampesReflechies;
   return materiau({
     depthWrite: relief, side: DoubleSide,
-    uniforms: { grain: { value: normaleBitume(anisotropie) }, flaques: { value: carteFlaques(anisotropie) } },
-    vertexShader: 'varying vec2 vS; varying vec3 vM; varying float vD; void main() { vS = uv; vM = position; vec4 m = viewMatrix * monter(vec4(position, 1.)); vD = -m.z; gl_Position = projeterSol(m); }',
-    fragmentShader: /* glsl */ `
+    uniforms: { grain: { value: normaleBitume(anisotropie) }, flaques: { value: carteFlaques(anisotropie) }, ...(tunnels ? { tunnels: { value: tunnels } } : {}) },
+    vertexShader: (tunnels ? 'attribute vec3 rail; varying vec2 vT; ' : '') + 'varying vec2 vS; varying vec3 vM; varying float vD; void main() { vS = uv; vM = position; ' + (tunnels ? 'vT = rail.yz; ' : '') + 'vec4 m = viewMatrix * monter(vec4(position, 1.)); vD = -m.z; gl_Position = projeterSol(m); }',
+    fragmentShader: (tunnels ? GLSL_TUNNEL + 'varying vec2 vT;' : '') + /* glsl */ `
       varying vec2 vS; varying vec3 vM; varying float vD;
       uniform sampler2D grain, flaques; uniform vec4 lampes[${N}]; uniform vec3 auto; uniform vec2 autoCap, poupe;
       void main() {
         vec3 V = normalize(oeil - vM);
         float nappe = texture2D(flaques, vM.xz * .021).r * .65 + texture2D(flaques, vM.zx * .067).r * .35;
         float eau = smoothstep(.46, .64, nappe);
+        ${tunnels ? 'float T = dansTunnel(vS.y); eau *= 1. - .8 * T;' : ''}
         float e = vS.x - ${demi.toFixed(2)}, ae = abs(e), fe = fwidth(e) + .004;
         vec3 sol = vec3(.0058, .0070, .0110) * mix(.8 + .5 * nappe, .45, eau);
         float use = .5 + .5 * nappe;
-        ${paves ? '' : 'float marque = (1. - smoothstep(.07, .07 + fe, ae)) * step(fract(vS.y / 12.), .34);'}
+        ${paves ? '' : tunnels ? 'float voie = abs(fract(e / 4.) - .5) * 4.; float marque = (1. - smoothstep(.07, .07 + fe, 2. - voie)) * step(ae, 9.) * step(fract(vS.y / 12.), .34);' : 'float marque = (1. - smoothstep(.07, .07 + fe, ae)) * step(fract(vS.y / 12.), .34);'}
         ${paves ? 'float marque =' : 'marque ='} max(${paves ? '0.' : 'marque'}, 1. - smoothstep(.08, .08 + fe, abs(ae - ${(demi - 0.75).toFixed(2)}))) * use;
         sol = mix(sol, vec3(.15, .16, .20), marque);
         vec2 g = (texture2D(grain, vM.xz * 1.3).rg - .502) + (texture2D(grain, vM.zx * .37).rg - .502) * .5;
@@ -82,7 +87,7 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
         vec2 bombe = pq * pq * pq * 4.2 + (vec2(pr, hash(vec3(pk, 7.))) - .5) * .16;
         rel = rel * .6 + (cu * bombe.x + vec2(-cu.y, cu.x) * bombe.y) * pres * mix(1., .38, eau);` : ''}
         // Impacts de pluie : petits cercles dans les flaques proches
-        if (vD < 16. && eau > .2) {
+        if (vD < 16. && eau > .2${tunnels ? ' && T < .5' : ''}) {
           vec2 q = vM.xz * 2.4, k = floor(q);
           float h = hash(vec3(k, 1.)), t = fract(temps * 1.3 + h * 7.);
           vec2 c = fract(q) - .5 - (vec2(h, hash(vec3(k, 2.))) - .5) * .4;
@@ -104,12 +109,25 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
           float F = .04 + .96 * pow(1. - max(dot(V, H), 0.), 5.);
           spec += lampes[i].w * a2 / (k * k) * F * max(dot(N, l), 0.) / ((nv + ru * .5) * (max(dot(N, l), 0.) + ru * .5) * d2);
         }
-        c += ambre * min(spec * 21., 9.);
+        c += ambre * min(spec * 21., 9.)${tunnels ? ' * (1. - T)' : ''};
 
         // Ciel et façades dans le film d'eau
         float F = .03 + .97 * pow(1. - nv, 5.), Ry = reflect(-V, N).y;
         c += mix(vec3(.050, .036, .046) + L * .05, vec3(.016, .022, .055), smoothstep(0., .45, Ry)) * F * mix(.55, 1., eau);
 
+        ${tunnels ? `
+        if (T > 0.) {
+          // En tunnel, la chaussée renvoie les rampes du plafond ou, au ras des murs, leur carrelage
+          vec3 tg = normalize(vec3(vT.x, 0., vT.y)), ga = vec3(tg.z, 0., -tg.x), k = teinteTunnel(vS.y);
+          vec3 Rt = reflect(-V, normalize(vec3(rel.x * .10, 1., rel.y * .10)));
+          float ry = max(Rt.y, .015), rl = dot(Rt, ga), t = 6.4 / ry, eh = e + rl * t, mur = ${(demi + .5).toFixed(2)};
+          vec3 refl = k * rampes(eh, vS.y + dot(Rt, tg) * t, .30 + min(t * .02, 2.5)) * 3.2;
+          if (abs(eh) > mur) { float ym = ry * (mur - abs(e)) / max(abs(rl), 1e-3); refl = k * .16 * smoothstep(0., 5., ym) + (rl > 0. ? cyan : magenta) * .38 * exp(-pow((ym - 4.4) * 1.3, 2.)); }
+          vec3 ct = sol * (k * (5. + 2.5 * cos(6.28318 * (vS.y / 12. - .5))) + .3) + refl * min(F * 1.7 + .05, 1.);
+          c = mix(c, ct, T);
+        }` : ''}
+        ${tunnels ? `// Voie rapide : la ville entière se reflète dans le film d'eau, en longues traînées
+        c += (1. - T) * F * (.35 + .65 * eau) * (ambre * .16 + vec3(.05, .06, .12)) * exp(-Ry * 5.);` : ''}
         // Fils lumineux des parapets : lueur, puis trait réfléchi dans l'eau
         float bord = ${demi.toFixed(2)} - ae;
         vec3 fil = e < 0. ? magenta : cyan;
@@ -139,7 +157,7 @@ function materiauRoute(demi: number, anisotropie: number, relief: boolean, paves
           }
         }
         c += ondeSol(vM.xz) * (.55 + .45 * eau + rel.x * 2.) * .8;
-        gl_FragColor = vec4(brumer(c, vD), 1.);
+        gl_FragColor = vec4(${tunnels ? 'mix(brumer(c, vD), mix(teinteTunnel(vS.y) * .045 + brume * .3, c, exp(-vD * .0042)), T)' : 'brumer(c, vD)'}, 1.);
       }`,
   });
 }
@@ -178,7 +196,7 @@ function materiauTrottoir(cote: number) {
 }
 
 /** Points lumineux toujours face caméra. Sous le sol, étirés, ils simulent le reflet mouillé. */
-function halos(points: Points, taille: number, force: number, reflet: boolean) {
+export function halos(points: Points, taille: number, force: number, reflet: boolean) {
   const m = materiau({
     transparent: true, depthWrite: false, blending: AdditiveBlending,
     uniforms: { taille: { value: taille }, force: { value: force } },
@@ -282,9 +300,10 @@ function materiauFacade() {
   });
 }
 
-interface Immeuble { p: Vector3; cap: number; g: [number, number, number, number]; cote: number; rue: boolean }
+export interface Immeuble { p: Vector3; cap: number; g: [number, number, number, number]; cote: number; rue: boolean }
 
 function placerImmeubles(piste: Piste) {
+  if (piste.definition.rapide) return immeublesRapides(piste);
   const r = hasard(77), p = new Vector3(), { quai, reserves = [] } = piste.definition;
   const reserve = (l: number) => reserves.some(([x0, z0, x1, z1]) => p.x > x0 - l && p.x < x1 + l && p.z > z0 - l && p.z < z1 + l);
   const recul = piste.demiLargeur + 9;
@@ -389,8 +408,8 @@ export class Decor {
     });
     // Au-delà : la ville endormie, semée de lumières jusqu'à l'horizon.
     const plaine = () => materiau({
-      depthTest: false, depthWrite: false, // dessinée en premier, derrière tout
-      vertexShader: 'varying vec3 vM; varying float vD; void main() { vec4 w = modelMatrix * vec4(position, 1.); vM = w.xyz; vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m; gl_Position.z = 0.; }',
+      depthWrite: false, // tout au fond : seuls les pixels encore vides sont calculés
+      vertexShader: 'varying vec3 vM; varying float vD; void main() { vec4 w = modelMatrix * vec4(position, 1.); vM = w.xyz; vec4 m = viewMatrix * w; vD = -m.z; gl_Position = projectionMatrix * m; gl_Position.z = gl_Position.w * .99997; }',
       fragmentShader: `varying vec3 vM; varying float vD;
         float h2(vec2 p) { return fract(sin(dot(p, vec2(12.99, 78.23))) * 43758.55); }
         float feux(vec2 p, float r, float seuil) { vec2 i = floor(p), c = vec2(h2(i), h2(i + 7.)) * .6 + .2; return step(seuil, h2(i + 3.)) * smoothstep(r, r * .3, length(fract(p) - c)); }
@@ -402,21 +421,22 @@ export class Decor {
           gl_FragColor = vec4(mix(c, brume * .9 + vec3(.108, .045, .029), loin * loin * .96), 1.);
         }`,
     });
-    const { relief, definition: { quai, sol } } = piste;
+    const { relief, definition: { quai, sol, rapide } } = piste;
+    // En relief, le sol écrit sa profondeur : dessiné après les objets, il ne calcule que ce qu'on voit.
     if (relief) {
       const L = relief.maille * (Relief.N - 1);
-      ajouter(new PlaneGeometry(L, L, 150, 150).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, -.35, relief.z0 + L / 2), butte(), -12);
-      ajouter(new PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, relief.min - 1.5, relief.z0 + L / 2), plaine(), -13);
+      ajouter(new PlaneGeometry(L, L, 150, 150).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, -.35, relief.z0 + L / 2), butte(), .15);
+      ajouter(new PlaneGeometry(40000, 40000).rotateX(-Math.PI / 2).translate(relief.x0 + L / 2, relief.min - 1.5, relief.z0 + L / 2), plaine(), .2);
     } else {
       ajouter(new PlaneGeometry(1200, 2000).rotateX(-Math.PI / 2).translate(SEINE.rive + 600, -.02, 0), terre(), -12);
       ajouter(new PlaneGeometry(900, 2000).rotateX(-Math.PI / 2).translate(SEINE.autreRive - 450, 0, 0), terre(), -12);
     }
     const bande: [number, number][] = relief ? [-1, -.66, -.33, 0, .33, .66, 1].map((k) => [k * w, 0]) : [[-w, 0], [w, 0]];
-    ajouter(balayer(piste, bande), materiauRoute(w, anisotropie, !!relief, sol === 'paves'), -10);
-    for (const s of [1, -1]) ajouter(balayer(piste, ([[w, 0], [w, .78], [w + .06, .84], [w + .40, .84], [w + .46, .78], [w + .46, .16], [w + 9, .16], ...(relief ? [[w + 9, -2.5]] : [])] as [number, number][])
+    ajouter(balayer(piste, bande), materiauRoute(w, anisotropie, !!relief, sol === 'paves', rapide ? tunnelsGLSL(piste) : null), relief ? .1 : -10);
+    if (!rapide) for (const s of [1, -1]) ajouter(balayer(piste, ([[w, 0], [w, .78], [w + .06, .84], [w + .40, .84], [w + .46, .78], [w + .46, .16], [w + 9, .16], ...(relief ? [[w + 9, -2.5]] : [])] as [number, number][])
       .map(([e, y]) => [e * s, y] as const)), materiauTrottoir(s));
 
-    this.poserLampadaires(piste, points, sources);
+    if (!rapide) this.poserLampadaires(piste, points, sources);
     this.poserChevrons(piste);
 
     // Immeubles, puis leurs boutiques côté rue
@@ -446,8 +466,8 @@ export class Decor {
       attribut: { nom: 'gabarit', taille: 4, valeurs: immeubles.flatMap((q) => q.g) },
     });
     const rez = creerBoutiques(boutiques, anisotropie, points, sources);
-    this.semis.push(blocs, ...rez.semis, ...creerMobilier(piste, boutiques, toits, sources));
-    const particulier = quai ? null : creerMontmartre(piste, points, sources);
+    this.semis.push(blocs, ...rez.semis, ...(rapide ? [] : creerMobilier(piste, boutiques, toits, sources)));
+    const particulier = quai ? null : rapide ? creerPeripherique(piste, anisotropie, points, sources, this.lampes, immeubles) : creerMontmartre(piste, points, sources);
     if (particulier) this.semis.push(...particulier.semis);
     for (const x of this.semis) g.add(x.groupe);
     g.add(rez.groupe);

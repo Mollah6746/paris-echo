@@ -122,8 +122,10 @@ export const CONFIG = {
      * `gains` : nitro gagnée au 1er, 2e, 3e, puis à partir du 4e frôlement d'affilée.
      */
     frolement: { ecartMax: 1.95, tenue: 0.3, gains: [0.15, 0.21, 0.28, 0.36], dureeSerie: 8, delai: 1.2, ralenti: 0.34, dureeRalenti: 0.34 },
-    /** Pleine force au contact, `forceLoin` en limite de portée. */
-    aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11 },
+    /** Pleine force au contact, `forceLoin` en limite de portée. `nitro` : recharge par seconde dans le sillage. */
+    aspiration: { min: 3.2, max: 52, forceLoin: 0.4, largeur: 1.6, ouverture: 0.03, vitesseMin: 20, montee: 1.1, descente: 0.9, vitesse: 0.13, acceleration: 11, nitro: 0 },
+    /** Voie rapide : sillage long et puissant, qui dure assez après le déboîtement pour finir de doubler. */
+    aspirationRapide: { min: 3.2, max: 110, forceLoin: 0.55, largeur: 1.9, ouverture: 0.022, vitesseMin: 20, montee: 0.8, descente: 2.6, vitesse: 0.23, acceleration: 19, nitro: 0.2 },
   },
 
   son: {
@@ -176,6 +178,8 @@ export const CONFIG = {
     suiviRotation: 7.5,
     vibration: 0.022,
     vibrationChoc: 0.2,
+    /** Voie rapide : plus près du sol, champ plus ouvert et flou de bord plus marqué. */
+    rapide: { champ: 5, hauteur: -0.22, flou: 1.4 },
   },
 
   /** Couleurs : nuit bleue, lampadaires ambrés, accents cyan et magenta. */

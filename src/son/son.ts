@@ -13,6 +13,8 @@ export interface EtatSon {
   conduite: number;
   /** Sous un pont : la pluie s'étouffe. */
   abrite: boolean;
+  /** En tunnel (0 à 1) : le moteur résonne contre les murs. */
+  tunnel: number;
 }
 
 interface Reglages { musique: number; effets: number; coupe: boolean }
@@ -36,6 +38,7 @@ export class Son {
   private debutMusique = 0;
   private rapport = 0;
   private nitroAvant = false;
+  private resonance!: GainNode;
   private silence = false;
 
   constructor() {
@@ -103,6 +106,18 @@ export class Son {
       return o;
     });
     this.moteur = { osc, filtre, gain: g };
+    // Tunnel : copie du moteur et des pneus renvoyée par les murs, muette dehors
+    const n = Math.floor(c.sampleRate * 1.5), salle = c.createBuffer(2, n, c.sampleRate), echo = c.createConvolver();
+    for (let k = 0; k < 2; k++) {
+      const x = salle.getChannelData(k);
+      for (let i = 0; i < n; i++) { const t = i / c.sampleRate; x[i] = (Math.random() * 2 - 1) * Math.exp(-t * 4.2) * (t < .012 ? 0 : 1); }
+      // Premiers rebonds, d'un mur à l'autre
+      [.021, .038, .061, .093].forEach((t, j) => { x[Math.floor((t + k * .004) * c.sampleRate)] += 5 * .68 ** j; });
+    }
+    echo.buffer = salle;
+    this.resonance = c.createGain(); this.resonance.gain.value = 0;
+    g.connect(this.resonance); this.canaux.pneus.gain.connect(this.resonance); this.canaux.nitro.gain.connect(this.resonance);
+    this.resonance.connect(echo).connect(gain(1, this.busEffets));
     this.crisse = [1, 1.047].map((k) => {
       const o = c.createOscillator();
       o.type = 'triangle'; o.frequency.value = 690 * k;
@@ -173,6 +188,7 @@ export class Son {
     this.regler(this.moteur.filtre.frequency, (260 + 2100 * regime * effort + (v.nitroActive ? 900 : 0)) * lent, .07);
     this.regler(this.moteur.gain.gain, N * (.055 + .10 * effort * (.5 + .5 * regime)), .06);
 
+    this.regler(this.resonance.gain, e.tunnel * 1.5, .09);
     const travers = lisser(.12, .5, Math.abs(v.glisse)) * lisser(8, 22, vit);
     this.regler(K.route.gain.gain, N * .34 * lisser(0, 70, vit), .1);
     this.regler(K.route.filtre.frequency, 260 + vit * 9, .1);
@@ -182,7 +198,7 @@ export class Son {
     this.regler(K.crissement.filtre.frequency, fc, .09);
     this.crisse.forEach((o, i) => this.regler(o.frequency, fc * (i ? 1.047 : 1) * (.6 + .4 * lent), .09));
     // Sous le pont, la pluie s'étouffe
-    this.regler(K.pluie.gain.gain, (e.abrite ? .012 : .050) * (.55 + .45 * lent), .12);
+    this.regler(K.pluie.gain.gain, (e.abrite ? .012 * (1 - e.tunnel) : .050) * (.55 + .45 * lent), .12);
     this.regler(K.vent.gain.gain, N * (.10 * lisser(35, 85, vit) + .16 * v.aspiration), .12);
     this.regler(K.vent.filtre.frequency, 900 + vit * 14 + 700 * v.aspiration, .12);
     this.regler(K.nitro.gain.gain, v.nitroActive ? N * .34 : 0, v.nitroActive ? .05 : .16);

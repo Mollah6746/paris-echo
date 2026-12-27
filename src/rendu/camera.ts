@@ -14,6 +14,8 @@ export class CameraPoursuite {
   private roulis = 0;
   private secousse = 0;
   private temps = 0;
+  /** Réglages du circuit : champ et hauteur ajoutés. */
+  ajout: { champ: number; hauteur: number } = { champ: 0, hauteur: 0 };
   private readonly cible = new Vector3();
   /** Respecte le réglage système « réduire les animations ». */
   private readonly calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -28,14 +30,14 @@ export class CameraPoursuite {
 
     this.cap += angle(v.trajectoire + v.glisse * C.pivotDrift - this.cap) * (1 - Math.exp(-C.suiviRotation * dt));
     this.distance = amortir(this.distance, C.distance + C.distanceVitesse * f + C.distanceNitro * nitro, nitro ? 7 : 3.5, dt);
-    this.champ = amortir(this.champ, C.champ + C.champVitesse * f * f + C.champNitro * nitro, nitro ? 8 : 3.5, dt);
+    this.champ = amortir(this.champ, C.champ + (C.champVitesse + this.ajout.champ) * f * f + C.champNitro * nitro, nitro ? 8 : 3.5, dt);
     this.decalage = amortir(this.decalage, v.glisse * C.decalageDrift, 4.5, dt);
     this.roulis = amortir(this.roulis, -borner(v.glisse / CONFIG.conduite.drift.angleBraque, -1, 1) * C.roulisDrift, 4, dt);
     this.secousse = Math.max(amortir(this.secousse, 0, 7, dt), choc > 2 ? Math.min(choc / 20, 1) : 0);
 
     const sin = Math.sin(this.cap), cos = Math.cos(this.cap);
     const cam = this.camera;
-    cam.position.set(x - sin * this.distance + cos * this.decalage * .35, C.hauteur + C.hauteurVitesse * f, z - cos * this.distance - sin * this.decalage * .35);
+    cam.position.set(x - sin * this.distance + cos * this.decalage * .35, C.hauteur + (C.hauteurVitesse + this.ajout.hauteur) * f, z - cos * this.distance - sin * this.decalage * .35);
     this.cible.set(x + sin * C.viseeAvant + cos * this.decalage, C.viseeHauteur, z + cos * C.viseeAvant - sin * this.decalage);
 
     if (!this.calme) {

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { CONFIG } from '../src/config';
+import { piloter } from '../src/conduite/pilote';
+import { Vehicule } from '../src/conduite/vehicule';
+import { Course } from '../src/course/course';
+import { Records } from '../src/course/records';
+import { PERIPHERIQUE, Piste } from '../src/monde/piste';
+
+const pas = CONFIG.simulation.pas, p = new Piste(PERIPHERIQUE);
+
+/** Un tour lancé, seul ou derrière un écho qui roule comme moi, avec cette nitro au départ. Rend son temps. */
+function tour(suivre: boolean, nitro: number) {
+  const v = new Vehicule(p), c = new Course(p, new Records('test', false));
+  c.commencer(v);
+  while (c.phase === 'elan') { v.avancer(pas, { ...piloter(v, p), nitro: false }); c.avancer(pas, v); }
+  // Premier tour sage et sans nitro : il devient l'écho
+  while (c.tours.length < 1) { v.avancer(pas, { ...piloter(v, p), nitro: false }); c.avancer(pas, v); }
+  if (!suivre) c.echos.length = 0;
+  v.nitro = nitro;
+  let double = 0;
+  while (c.tours.length < 2) {
+    const e = c.echos[0], proche = e && e.distance > -4 && e.distance < 27, cote = e && e.pose.ecart > 0 ? -1 : 1;
+    const ecart = !e || e.distance < -4 ? 0 : proche ? e.pose.ecart + cote * 3.9 : e.pose.ecart;
+    // La nitro gagnée dans le sillage sert à doubler
+    const cmd = piloter(v, p, Math.max(-7, Math.min(7, ecart)));
+    if (!suivre && !nitro) cmd.nitro = false;
+    v.avancer(pas, cmd);
+    c.avancer(pas, v);
+    if (e && !double && e.distance < -5) double = c.temps;
+  }
+  return { temps: c.tours[1], double, chocs: c.chocs };
+}
+
+describe('aspiration sur le Périphérique', () => {
+  it('fait gagner plus de temps que toute la nitro', () => {
+    const seul = tour(false, 0), nitro = tour(false, 1), sillage = tour(true, 0);
+    console.log(`seul ${seul.temps.toFixed(2)} s ; nitro pleine ${nitro.temps.toFixed(2)} s ; aspiration ${sillage.temps.toFixed(2)} s, écho doublé à ${sillage.double.toFixed(1)} s, chocs ${sillage.chocs}`);
+    expect(sillage.double).toBeGreaterThan(0);
+    expect(seul.temps - sillage.temps).toBeGreaterThan(seul.temps - nitro.temps);
+  });
+  it('garde une vitesse maximale lisible', () => {
+    expect((1 + p.aspiration.vitesse) * CONFIG.conduite.vitesseMaxNitro).toBeLessThan(112);
+  });
+});
