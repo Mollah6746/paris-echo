@@ -292,6 +292,21 @@ export const CONFIG = {
     inclinaison: { course: 26, lissage: 0.06, neutreMax: 30, attente: 1200 },
   },
 
+  manette: {
+    cle: 'paris-echo:manette',
+    /** Part du stick, puis des gâchettes, sans effet. `butee` : les sticks usés n'atteignent pas toujours le bord. */
+    zoneMorte: 0.14,
+    zoneGachette: 0.06,
+    butee: 0.94,
+    /** Douceur au centre selon la sensibilité (1 : linéaire), et part ajoutée à la vitesse maximale. */
+    sensibilites: { douce: 1.9, normale: 1.35, vive: 0.95 },
+    douceurVitesse: 0.5,
+    vibrations: { non: 0, légères: 0.45, fortes: 1 },
+    /** Menus, direction tenue : attente, puis cadence (ms). `tourner` : vitesse du stick droit. */
+    repetition: [380, 130],
+    tourner: 620,
+  },
+
   ambiance: {
     densiteBrume: 0.0052,
     espacementLampadaires: 26,

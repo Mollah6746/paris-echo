@@ -102,6 +102,7 @@
         <small>Nitro</small>
       </div>
       <p id="aide"><kbd>ZQSD</kbd> ou <kbd>flèches</kbd> conduire <kbd>Espace</kbd> drifter <kbd>Maj</kbd> nitro <kbd>R</kbd> replacer <kbd>M</kbd> son <kbd>Échap</kbd> pause</p>
+      <p id="aide-manette"><kbd>Stick</kbd> tourner <kbd data-bouton="r2">RT</kbd> accélérer <kbd data-bouton="l2">LT</kbd> freiner <kbd data-bouton="bas">A</kbd> drifter <kbd data-bouton="gauche">X</kbd> nitro <kbd data-bouton="haut">Y</kbd> replacer <kbd data-bouton="start">Menu</kbd> pause</p>
     </div>
     <div id="tactile">
       <div id="joystick" aria-hidden="true"><i></i></div>
@@ -133,13 +134,17 @@
       </div>
       <div id="circuits" role="group" aria-label="Choix du circuit"></div>
     </div>
-    <p id="passer"><span class="replay">Replay du dernier tour</span> <span class="photo"><kbd>P</kbd> Photo</span> <span class="au-clavier">Une touche pour passer</span><span class="au-doigt">Touchez pour passer</span></p>
+    <p id="passer"><span class="replay">Replay du dernier tour</span> <span class="photo"><kbd>P</kbd> Photo</span> <span class="au-clavier">Une touche pour passer</span><span class="au-doigt">Touchez pour passer</span><span class="a-la-manette"><kbd data-bouton="bas">A</kbd> Passer</span></p>
     <p id="muet" hidden>Son coupé <kbd>M</kbd></p>
     <div id="pause" hidden>
       <div>
         <h1>Pause</h1>
         <button id="reprendre" type="button">Reprendre</button><button id="recommencer" class="second" type="button">Recommencer</button><button id="menu-pause" class="second" type="button">Circuits</button><button id="photo-pause" class="second" type="button">Photo</button><button id="replacer" class="second au-doigt" type="button">Replacer la voiture</button>
         <div class="direction"></div>
+        <div id="reglages-manette">
+          <div role="group" aria-label="Sensibilité du stick"><span>Stick</span><button type="button" data-stick="douce">Doux</button><button type="button" data-stick="normale">Normal</button><button type="button" data-stick="vive">Vif</button></div>
+          <div role="group" aria-label="Vibrations de la manette"><span>Vibrations</span><button type="button" data-vibrations="non">Non</button><button type="button" data-vibrations="légères">Légères</button><button type="button" data-vibrations="fortes">Fortes</button></div>
+        </div>
         <div class="volumes">
           <label for="volume-musique">Musique</label><input id="volume-musique" type="range" min="0" max="100" step="5" /><output id="volume-musique-texte"></output>
           <label for="volume-effets">Effets</label><input id="volume-effets" type="range" min="0" max="100" step="5" /><output id="volume-effets-texte"></output>
@@ -179,7 +184,7 @@
       <fieldset><legend>Néons <span id="neon-nom"></span></legend><div id="neons" class="pastilles"></div></fieldset>
       <button id="fermer-garage" type="button">Terminé</button>
     </section>
-    <p id="garage-aide">Glissez pour tourner la voiture, molette pour approcher</p>
+    <p id="garage-aide"><span class="sans-manette">Glissez pour tourner la voiture, molette pour approcher</span><span class="a-la-manette"><kbd>Stick droit</kbd> tourner la voiture <kbd data-bouton="l1">LB</kbd> <kbd data-bouton="r1">RB</kbd> en changer</span></p>
     <div id="photo" hidden>
       <div id="photo-cadre" aria-hidden="true"></div>
       <div id="photo-surface"></div>
@@ -196,6 +201,8 @@
         <p class="astuces"><span class="au-clavier">Glissez pour tourner, molette pour approcher, Maj et glisser pour décaler, <kbd>H</kbd> pour cacher ce panneau.</span><span class="au-doigt">Glissez pour tourner, pincez pour approcher, glissez à deux doigts pour décaler.</span></p>
       </section>
     </div>
+    <p id="avis-manette" role="status" hidden></p>
+    <p id="aide-menu" aria-hidden="true"><span class="circuit-voisin"><kbd data-bouton="l1">LB</kbd> <kbd data-bouton="r1">RB</kbd> Circuit </span><kbd data-bouton="bas">A</kbd> Valider <kbd data-bouton="droite">B</kbd> Retour</p>
     <p id="avis" role="status" hidden></p>
     <template id="modele-direction">
       <div role="group" aria-label="Direction"><span>Direction</span><button type="button" data-mode="joystick">Joystick</button><button type="button" data-mode="incliner">Incliner</button><button type="button" data-recentrer hidden>Recentrer</button></div>

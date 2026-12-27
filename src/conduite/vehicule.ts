@@ -5,6 +5,7 @@ import type { Piste, Reperage } from '../monde/piste';
 export interface Commandes {
   /** -1 = droite, +1 = gauche. */
   direction: number;
+  /** De 0 à 1 : au clavier et au doigt, tout ou rien ; à la manette, selon la pression. */
   gaz: number;
   frein: number;
   drift: boolean;
@@ -164,10 +165,12 @@ export class Vehicule {
       return;
     }
     const A = this.piste.aspiration;
+    // Gâchette à moitié pressée : on pousse moins, et l'on se stabilise moins vite
+    const dose = this.nitroActive || cmd.gaz <= 0 ? 1 : 0.3 + 0.7 * cmd.gaz;
     const plafond = this.profil.vitesse * (1 + A.vitesse * this.aspiration) * (this.nitroActive ? C.vitesseMaxNitro : C.vitesseMax)
-      * (1 - C.drift.perteVitesse * travers - 0.05 * Math.abs(this.direction));
+      * (1 - C.drift.perteVitesse * travers - 0.05 * Math.abs(this.direction)) * dose;
     if (cmd.gaz > 0 || this.nitroActive) {
-      let a: number = C.acceleration * this.profil.acceleration;
+      let a: number = C.acceleration * this.profil.acceleration * dose;
       if (this.nitroActive) a += N.acceleration;
       a += A.acceleration * this.aspiration;
       if (this.relance > 0) { a += C.drift.relanceAcceleration; this.relance -= dt; }

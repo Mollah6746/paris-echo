@@ -12,6 +12,7 @@ import { EcranStatistiques } from './interface/statistiques';
 import { telephone } from './coeur/appareil';
 import { ReglagesDirection } from './interface/direction';
 import { declarerApplication, garderPage, pleinEcran, surveillerOrientation, veiller } from './interface/orientation';
+import { Manette, type EcranManette } from './interface/manette';
 import { Tactile } from './interface/tactile';
 import { Jeu, type Epreuve } from './jeu';
 import { CIRCUITS } from './monde/piste';
@@ -34,7 +35,7 @@ export function demarrer() {
   // Un téléphone commence plus léger ; s'il est à l'aise, la qualité remonte d'elle-même.
   const depart: Qualite = telephone() ? 'basse' : 'moyenne';
   const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : depart, new Choix(!pilote, options), CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], pilote);
-  const clavier = new Clavier(), tactile = new Tactile();
+  const clavier = new Clavier(), tactile = new Tactile(), manette = new Manette();
   let compteur: HTMLElement | null = null;
   if (__ESSAI__ && options.has('ips')) {
     compteur = document.createElement('p');
@@ -64,7 +65,8 @@ export function demarrer() {
     if (b.charging && jeu.rendu.onQualite) { jeu.rendu.remontees = 1; changerQualite('moyenne'); }
   }));
   let images = 0, depuis = performance.now();
-  jeu.commandes = () => (tactile.actif ? tactile : clavier).lire();
+  jeu.commandes = () => (manette.active ? manette : tactile.actif ? tactile : clavier).lire();
+  manette.voiture = () => jeu.vehicule;
   tactile.voiture = () => jeu.vehicule;
   const direction = new ReglagesDirection(tactile);
   if (__ESSAI__) jeu.demo.prudent = options.get('auto') === 'peloton';
@@ -74,6 +76,7 @@ export function demarrer() {
   const pause = (oui: boolean) => {
     enPause = oui;
     tactile.relacher();
+    if (oui) manette.arreterVibrations();
     el('pause').hidden = !oui;
     jeu.son.suspendre(oui);
     if (oui) el('reprendre').focus();
@@ -109,13 +112,14 @@ export function demarrer() {
     garder();
     veiller();
     jeu.son.demarrer();
-    if (tactile.aPreparer) void direction.changer('incliner').then(partir); else partir();
+    if (tactile.aPreparer && !manette.active) void direction.changer('incliner').then(partir); else partir();
   };
   const lancer = (e: Epreuve) => preparer(() => engager(e));
   const engager = (e: Epreuve) => {
     if (jeu.etape !== 'titre' || choix.occupe) return;
     jeu.son.demarrer();
     choix.occupe = true;
+    verifierSon();
     el('choix').classList.add('occupe');
     // Le bouton réagit d'abord, le décor se construit ensuite
     requestAnimationFrame(() => setTimeout(() => { jeu.engager(e); choix.suivre(jeu.piste); choix.occupe = false; el('choix').classList.remove('occupe'); }, 0));
@@ -140,7 +144,7 @@ export function demarrer() {
   calme.checked = CONFORT.calme;
   calme.addEventListener('change', () => { calmer(calme.checked); imagesPause = 0; });
   // Sur iPhone, le son ne peut démarrer qu'au doigt levé
-  for (const g of ['pointerup', 'touchend'] as const) addEventListener(g, () => { if (jeu.son.contexte && jeu.son.contexte.state !== 'running') jeu.son.demarrer(); });
+  for (const g of ['pointerup', 'touchend', 'keydown'] as const) addEventListener(g, () => { if (jeu.son.contexte && jeu.son.contexte.state !== 'running') jeu.son.demarrer(); });
   const ouvrirGarage = () => { if (jeu.etape !== 'titre' || choix.occupe) return; jeu.son.demarrer(); jeu.entrerGarage(); garage.actualiser(); (document.activeElement as HTMLElement | null)?.blur(); };
   const fermerGarage = () => { if (jeu.etape !== 'garage') return; jeu.sortirGarage(); (document.activeElement as HTMLElement | null)?.blur(); };
   const garage = new EcranGarage(jeu, fermerGarage);
@@ -151,7 +155,7 @@ export function demarrer() {
     if (l === 'p') { photographier(); return photo.actif; }
     return false;
   };
-  el('courir').addEventListener('click', () => preparer(() => continuer(false)));
+  el('courir').addEventListener('click', () => preparer(() => { verifierSon(); continuer(false); }));
   const continuer = (conduite: boolean, sens = 0) => { if (photo.actif) return; if (jeu.etape === 'garage') { if (sens) garage.voisine(sens); return; } if (jeu.etape === 'titre' && (sens || choix.occupe)) { if (sens) choix.voisin(sens); return; } if (enPause || jeu.automatique) return; jeu.son.demarrer(); jeu.continuer(conduite); };
   clavier.onTouche = continuer;
   // Au doigt, l'écran-titre ne démarre que par ses boutons : on peut y toucher sans rien lancer
@@ -181,6 +185,32 @@ export function demarrer() {
   const repos = (t: number) => !jeu.automatique && !enCourse() && t - dernierGeste > CONFIG.rendu.delaiRepos * 1000;
   addEventListener('resize', () => { imagesPause = 0; });
 
+  const ecranManette = (): EcranManette => {
+    const d = [...document.querySelectorAll('dialog')].filter((x) => x.open).at(-1);
+    if (d) return { menu: d, retour: d.id === 'tourner' ? undefined : () => d.close() };
+    if (photo.actif) {
+      const cache = document.body.classList.contains('sans-panneau');
+      return { menu: cache ? null : el('photo-panneau'), premier: 'photo-prendre', retour: () => photo.fermer(), tourner: (x, y) => photo.orbiter(x, y) };
+    }
+    if (enPause) return { menu: el('pause'), premier: 'reprendre', retour: () => pause(false) };
+    if (jeu.etape === 'garage') return { menu: el('garage'), retour: () => fermerGarage(), voisin: (s) => garage.voisine(s), tourner: (x, y) => jeu.tournerGarage(x, y) };
+    if (jeu.etape === 'resultats') return { menu: el('fin'), premier: 'rejouer', retour: menu };
+    if (jeu.etape === 'titre') return { menu: el('jeu'), premier: 'courir', voisin: (s) => { if (!choix.occupe) choix.voisin(s); } };
+    return { menu: null };
+  };
+  manette.ecran = ecranManette;
+  manette.onPrendre = () => { tactile.relacher(); conduite = 0; el('aide-manette').classList.remove('efface'); };
+  manette.onPause = () => {
+    if (document.querySelector('dialog[open]') || photo.actif) return;
+    if (jeu.etape === 'titre') el('courir').click(); else if (jeu.etape === 'garage') fermerGarage(); else if (enPause) pause(false); else if (jeu.etape === 'replay') continuer(false); else if (enCourse()) pause(true);
+  };
+  manette.onValider = () => { if (photo.actif) photo.cacherPanneau(); else if (jeu.etape !== 'course' && jeu.etape !== 'decompte' && !(jeu.etape === 'arrivee' && jeu.tempsEtape < 1.5)) continuer(false); };
+  // Pour certains navigateurs, un bouton de manette n'autorise pas le son
+  const verifierSon = () => { if (manette.active) setTimeout(() => { if (manette.active && !enPause && jeu.son.contexte?.state !== 'running') manette.avertir('Pour le son, appuyez sur une touche ou touchez l’écran'); }, 1200); };
+  manette.onReplacer = () => clavier.onReplacer();
+  manette.onDebranchee = () => { if (!enPause && !photo.actif && enCourse()) pause(true); };
+  jeu.onSecousse = (ms, fort, faible) => { if (jeu.etape === 'course' || jeu.etape === 'arrivee') manette.secouer(ms, fort, faible); };
+
   surveillerOrientation((oui) => {
     debout = oui;
     tactile.relacher();
@@ -191,6 +221,9 @@ export function demarrer() {
   declarerApplication();
 
   const image = (t: number) => {
+    const geste = manette.suivre(t);
+    if (geste) dernierGeste = t;
+    if (manette.active && !enPause && !debout && !photo.actif && jeu.etape === 'course') manette.ronronner(t, jeu.vehicule);
     if (debout) { precedent = t; return; }
     if (photo.actif) { precedent = t; photo.dessiner(); return; }
     // En pause, l'image est fixe : inutile de la redessiner. À l'arrière-plan, 10 images/s suffisent.
@@ -206,7 +239,7 @@ export function demarrer() {
       jeu.mettreAJour(dt);
       if (jeu.etape === 'titre') choix.dessiner(dt);
       if (jeu.vehicule.vitesse > 5) conduite += dt;
-      if (conduite > 9) el('aide').classList.add('efface');
+      if (conduite > 9) { el('aide').classList.add('efface'); el('aide-manette').classList.add('efface'); }
     }
     jeu.dessiner(enPause ? 0 : dt);
     images++;

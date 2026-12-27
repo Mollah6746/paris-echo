@@ -54,6 +54,8 @@ export class Jeu {
   onImage = () => {};
   onCourse = () => {};
   onResultats = () => {};
+  /** Secousse à transmettre à la manette : durée (ms), moteur grave, moteur aigu. */
+  onSecousse = (_ms: number, _fort: number, _faible: number) => {};
   etape: Etape = 'course';
   /** Temps réel passé dans l'étape. */
   tempsEtape = 0;
@@ -437,12 +439,14 @@ export class Jeu {
         choc = Math.max(choc, 8 + e.perte * .6);
         this.effets.heurt(v, e.echo);
         vibrer(70);
+        this.onSecousse(320, 1, .8);
       } else if (e.type === 'frolement') {
         // Plus la série est longue, plus l'effet est fort
         const rang = Math.min(e.serie, 4);
         this.ralenti = CONFIG.echos.frolement.dureeRalenti + .05 * (rang - 1);
         this.eclat = CONFORT.calme ? 0 : rang - 1;
         vibrer(15 + 8 * rang);
+        this.onSecousse(130 + 30 * rang, .2 + .1 * rang, .5 + .12 * rang);
         if (rang > 1) { this.effets.serie(v, this.voiture, e.echo.couleur, rang); this.rendu.declencherOnde(.35 * rang); }
         if (rang > 2) { COMMUN.onde.value.set(x, z, 0, .3 * rang); COMMUN.ondeCouleur.value = new Color(e.echo.couleur); }
         this.son.frolement(-Math.sign(e.echo.gauche) || 1, e.serie);
@@ -459,7 +463,7 @@ export class Jeu {
       }
     }
     this.course.evenements.length = 0;
-    if (choc > 3) { this.son.choc(choc / 20); if (choc < 8) vibrer(25); }
+    if (choc > 3) { this.son.choc(choc / 20); if (choc < 8) { vibrer(25); this.onSecousse(140, .5, .3); } }
     this.echos.mettreAJour(this.course.echos, this.voiture.groupe.matrixWorld, reste, dt);
     this.effets.echos(this.course.echos, this.echos.poses, dt);
     this.air.mettreAJour(v.aspiration, simule ? v.vitesse : 0, this.course.aspire?.couleur ?? null, dt);

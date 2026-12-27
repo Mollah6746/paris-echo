@@ -49,6 +49,23 @@ Le jeu propose en plus un défi du jour identique pour tous, un lien pour envoye
 | <kbd>G</kbd> | Garage, depuis l'écran titre |
 | <kbd>M</kbd> | Couper ou remettre le son |
 
+### À la manette
+
+Xbox, PlayStation et compatibles, en USB ou en Bluetooth. Appuyez sur un bouton : le jeu la reconnaît, et ses menus s'utilisent aussi à la manette.
+
+| Bouton | Action |
+| --- | --- |
+| Stick gauche ou croix | Tourner |
+| Gâchette droite, gauche | Accélérer, freiner, selon la pression |
+| A / Croix | Drifter, valider |
+| X / Carré, RB / R1 | Nitro |
+| Y / Triangle | Replacer la voiture |
+| B / Rond | Revenir, dans les menus |
+| LB, RB / L1, R1 | Changer de circuit ou de voiture, dans les menus |
+| Menu / Options | Pause |
+
+La sensibilité du stick et les vibrations se règlent dans la pause.
+
 ### Sur téléphone
 
 Le jeu se joue en paysage : debout, il se met en pause et attend que vous tourniez le téléphone. La voiture accélère toute seule.

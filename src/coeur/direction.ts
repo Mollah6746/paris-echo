@@ -15,6 +15,16 @@ export function braquage(k: number, vitesse: number, drift: boolean, sensibilite
   return s === 0 ? 0 : k > 0 ? -s : s;
 }
 
+/** Valeur d'un stick ou d'une gâchette, sans effet autour du centre. */
+export const zoneNeutre = (x: number, zone: number) => Math.sign(x) * borner((Math.abs(x) - zone) / (1 - zone), 0, 1);
+
+/** Direction du stick d'une manette (-1 à gauche, 1 à droite). À fond, on braque toujours à fond ; `douceur` règle le reste. */
+export function doser(x: number, vitesse: number, drift: boolean, douceur: number): number {
+  const M = CONFIG.manette, a = borner(Math.abs(zoneNeutre(x, M.zoneMorte)) / M.butee, 0, 1);
+  const s = a ** (drift ? 1 : douceur * (1 + M.douceurVitesse * borner(vitesse / CONFIG.conduite.vitesseMax, 0, 1)));
+  return s === 0 ? 0 : x > 0 ? -s : s;
+}
+
 /**
  * Inclinaison du téléphone tenu comme un volant, en degrés : positive vers la droite.
  * `beta`, `gamma` : capteur du navigateur ; `ecran` : rotation de l'affichage (90 ou 270 en paysage).

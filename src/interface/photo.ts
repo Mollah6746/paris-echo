@@ -69,12 +69,14 @@ export class ModePhoto {
         // Le décalage suit le doigt, dans le plan de l'image
         const k = this.distance * Math.tan(this.valeurs.champ * Math.PI / 360) * 2 / innerHeight, m = this.jeu.vue.camera.matrixWorld;
         this.decalage.addScaledVector(this.a.setFromMatrixColumn(m, 0), -dx * k).addScaledVector(this.a.setFromMatrixColumn(m, 1), dy * k).clampLength(0, 6);
-      } else { this.tour -= dx * .006; this.site = borner(this.site + dy * .005, -.12, 1.35); }
+      } else this.orbiter(dx, dy);
       this.changer();
     }, (k) => { this.distance = borner(this.distance * k, P.distance[0], P.distance[1]); this.changer(); });
     addEventListener('resize', () => this.changer());
   }
 
+  /** Tourne autour de la voiture. */
+  orbiter(dx: number, dy: number) { this.tour -= dx * .006; this.site = borner(this.site + dy * .005, -.12, 1.35); this.changer(); }
   private changer() { this.sale = 2; }
   private regler(k: Curseur, v: number) { this.valeurs[k] = v; this.curseurs[k].c.value = String(v); this.curseurs[k].o.textContent = v + CURSEURS[k][4]; }
 
