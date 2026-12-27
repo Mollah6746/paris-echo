@@ -5,7 +5,6 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { CONFIG } from '../config';
 import { CONFORT } from '../coeur/confort';
-import { telephone } from '../coeur/appareil';
 import { amortir, borner, hasard } from '../coeur/maths';
 import { feuillage, normaleBitume } from '../rendu/textures';
 import { COMMUN, materiau, materiauObjet, type Source } from './commun';
@@ -349,16 +348,6 @@ function pont(x: number, demi: number): BufferGeometry[] {
   return b;
 }
 
-/** Une travée du palais : pilier, haute baie éclairée, corniche. */
-function travee(): BufferGeometry {
-  const b = [colorer(new BoxGeometry(5.1, 1.1, 9).translate(0, .3, 0), 0xa09890, .03), colorer(new BoxGeometry(5.1, 13.4, 6).translate(0, 7, -1.2), 0xa8a098, .035), colorer(new BoxGeometry(5.1, 1.5, 8.6).translate(0, 14.4, 0), 0xc0b8b0, .06)];
-  for (const s of [1, -1]) b.push(colorer(new BoxGeometry(1.15, 13.2, 1.5).translate(s * 2, 7, 3), 0xc8c0b8, .10));
-  b.push(colorer(new BoxGeometry(2.5, 10.4, .2).translate(0, 6.6, 1.9), 0xffa850, .8), colorer(new BoxGeometry(5.1, .14, .14).translate(0, 13.5, 4.34), CONFIG.palette.cyan, 1.8));
-  for (const y of [3.4, 6.2, 9]) b.push(colorer(new BoxGeometry(2.6, .16, .3).translate(0, y, 2), 0x3a3038));
-  for (const x of [-.6, .6]) b.push(colorer(new BoxGeometry(.10, 10.4, .3).translate(x, 6.6, 2), 0x3a3038));
-  return mergeGeometries(b)!;
-}
-
 export function creerTour(piste: Piste, anisotropie: number, points: Points, sources: Source[], lampes: Vector3[]) {
   const groupe = new Group(), semis: Semis[] = [], objet = materiauObjet(), droit = materiauObjet({ droit: true }), q = new Quaternion(), p = new Vector3(), r = hasard(1889);
   const ajouter = (geo: BufferGeometry, mat: ConstructorParameters<typeof Mesh>[1], ordre = 0) => { const m = new Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = ordre; groupe.add(m); return m; };
@@ -396,14 +385,11 @@ export function creerTour(piste: Piste, anisotropie: number, points: Points, sou
   ajouter(mergeGeometries(pierre)!, objet);
 
   // --- Trocadéro : deux ailes courbes, puis des bassins en cascade le long de la descente
-  const travees: Matrix4[] = [];
   for (const s of [1, -1]) for (let i = 0; i < 24; i++) {
-    const a = i / 23 * 1.12, x = s * (31 + 74 * (1 - Math.cos(a)) * 1.25), z = -128 + 96 * Math.sin(a), cap = s > 0 ? -Math.PI / 2 - a * .95 : Math.PI / 2 + a * .95;
-    travees.push(new Matrix4().compose(p.set(x + s * 6, 0, z), q.setFromAxisAngle(Y, cap), UN));
+    const a = i / 23 * 1.12, x = s * (31 + 74 * (1 - Math.cos(a)) * 1.25), z = -128 + 96 * Math.sin(a);
     if (i % 3 === 1) sources.push({ x: x - s * 1, z: z + 2, couleur: AMBRE, force: 1, hauteur: 6 });
   }
-  // Sur téléphone, le palais est d'un seul tenant : sans anticrénelage, les marches entre travées se voyaient
-  if (telephone()) ajouter(ailes(piste), droit); else semis.push(new Semis(travee(), droit, travees, { rayon: 9, portee: 420 }));
+  ajouter(ailes(piste), droit);
   const bassins: Matrix4[] = [], jets: { p: Vector3; h: number }[] = [];
   for (const s of [1, -1]) for (let i = 0; i < 9; i++) {
     const x = s * 27.5, z = -34 + i * 12;

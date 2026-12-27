@@ -1,6 +1,5 @@
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, ExtrudeGeometry, Matrix4, PlaneGeometry, Quaternion, Shape, Vector3, type Material } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { telephone } from '../coeur/appareil';
 import { hasard } from '../coeur/maths';
 import { COMMERCES, feuillage } from '../rendu/textures';
 import type { Boutique } from './boutiques';
@@ -132,8 +131,7 @@ export function creerMobilier(piste: Piste, boutiques: Boutique[], toits: { p: V
   }
   semer(arbre(), materiauObjet({ feuillage: feuillage() }), arbres, 260, 4, { geo: arbre(true), distance: 62 });
   semer(banc(), objet, bancs, 90, 1.5);
-  const eclairee = telephone();
-  semer(citadine(false, eclairee), objet, autos, 190, 3, { geo: citadine(true, eclairee), distance: 38 });
+  semer(citadine(false, true), objet, autos, 190, 3, { geo: citadine(true, true), distance: 38 });
 
   const tables: Pose[] = [];
   for (const b of boutiques) if (b.ouverte && COMMERCES[b.type].genre === 0) {
