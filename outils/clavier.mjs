@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 
 const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
-const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
+const nav = await puppeteer.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
 let echecs = 0;
 const partie = process.argv[2];
 const verifier = (nom, ok, detail) => { if (!ok) echecs++; console.log(ok ? 'ok   ' : 'ÉCHEC', nom, '|', JSON.stringify(detail)); };
@@ -14,7 +14,7 @@ try {
   p.on('pageerror', (e) => erreurs.push(e.message));
   p.on('console', (m) => ['error', 'warn'].includes(m.type()) && erreurs.push(m.text().slice(0, 300)));
   await p.goto(`${serveur.resolvedUrls.local[0]}?ips&qualite=basse`);
-  await p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  await p.waitForFunction(() => document.getElementById('ips')?.textContent, { timeout: 40000 });
   const lire = () => p.evaluate(() => {
     const t = (i) => document.getElementById(i).textContent;
     return { tour: t('tour'), chrono: parseFloat(t('chrono').replace(',', '.')), vitesse: +t('vitesse'), pause: !document.getElementById('pause').hidden, contresens: document.getElementById('contresens').classList.contains('visible') };
@@ -100,7 +100,7 @@ try {
   }
   // Qualité : menu pause, mémoire, et passage automatique quand la cadence reste basse
   if (!partie || partie === 'qualite') {
-  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips')?.textContent, { timeout: 40000 });
   await p.evaluate(() => localStorage.removeItem('paris-echo:qualite'));
   await p.goto(adresse); await pret();
   const etat = () => p.evaluate(() => ({ qualite: window.jeu.qualite, choix: document.querySelector('#qualites [aria-pressed=true]').textContent, garde: localStorage.getItem('paris-echo:qualite'), toile: window.jeu.rendu.gl.domElement.width }));
@@ -131,7 +131,7 @@ try {
   }
   // Garage et mode photo
   if (!partie || partie === 'garage') {
-  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  const adresse = `${serveur.resolvedUrls.local[0]}?ips`, pret = () => p.waitForFunction(() => document.getElementById('ips')?.textContent, { timeout: 40000 });
   await p.evaluate(() => { localStorage.removeItem('paris-echo:garage'); localStorage.setItem('paris-echo:circuit', 'Piste d’essai'); });
   await p.goto(adresse); await pret(); await attendre(300);
   await clavier.press('KeyG'); await attendre(600);

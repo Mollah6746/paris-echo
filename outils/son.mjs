@@ -5,7 +5,7 @@ import { createServer } from 'vite';
 
 const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
-const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--mute-audio'] });
+const nav = await puppeteer.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, args: ['--mute-audio'] });
 let echec = false;
 try {
   const p = await nav.newPage();

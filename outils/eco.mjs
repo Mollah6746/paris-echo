@@ -8,7 +8,7 @@ if (!circuits.length) circuits.push('quais', 'montmartre', 'peripherique');
 const ENDROITS = [3, 9, 15, 21, 26], serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
 const nav = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true,
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1920, height: 1080 },
 });
 let echec = false;

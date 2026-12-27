@@ -142,7 +142,7 @@ export function creerBoutiques(liste: Boutique[], anisotropie: number, points: P
   semis.push(new Semis(mergeGeometries(bandes)!, materiauObjet({ droit: true }), avecStore.map(pose), { portee: 170, rayon: 4, couleurs: avecStore.map((b) => teintes[b.type % 4]) }));
 
   // Enseignes en drapeau
-  const ordre = { 'Café Lumen': 0, 'Boulangerie Minuit': 1, 'CINÉMA MIRADOR': 2, 'Bar Azur': 3, 'Librairie Encre & Pluie': 4, 'Fleurs de Nuit': 5, 'HÔTEL DES ÉCHOS': 6, 'DISQUES SATELLITE': 7 } as Record<string, number>;
+  const ordre = { 'Café du Halo': 0, 'Boulangerie Minuit': 1, 'CINÉMA MIRADOR': 2, 'Bar Azur': 3, 'Librairie Encre & Pluie': 4, 'Fleurs de Nuit': 5, 'HÔTEL DES ÉCHOS': 6, 'DISQUES SATELLITE': 7 } as Record<string, number>;
   const drap = ouvertes.filter((b) => b.graine > .30 && COMMERCES[b.type].nom in ordre);
   const pg = new PlaneGeometry(.8, 3.2);
   pg.setAttribute('case_', new InstancedBufferAttribute(new Float32Array(drap.map((b) => ordre[COMMERCES[b.type].nom])), 1));

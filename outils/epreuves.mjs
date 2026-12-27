@@ -6,7 +6,7 @@ import { createServer } from 'vite';
 const partie = process.argv[2], serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
 const adresse = serveur.resolvedUrls.local[0];
-const nav = await puppeteer.launch({ executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
+const nav = await puppeteer.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'], defaultViewport: { width: 1280, height: 720 } });
 let echecs = 0;
 const verifier = (nom, ok, detail) => { if (!ok) echecs++; console.log(ok ? 'ok   ' : 'ÉCHEC', nom, '|', JSON.stringify(detail)); };
 const attendre = (ms) => new Promise((r) => setTimeout(r, ms)), erreurs = [];
@@ -16,7 +16,7 @@ const ouvrir = async (suite, vue) => {
   p.on('console', (m) => ['error', 'warn'].includes(m.type()) && erreurs.push(m.text().slice(0, 300)));
   if (vue) await p.setViewport(vue);
   await p.goto(`${adresse}?ips&qualite=eco${suite}`);
-  await p.waitForFunction(() => document.getElementById('ips').textContent, { timeout: 40000 });
+  await p.waitForFunction(() => document.getElementById('ips')?.textContent, { timeout: 40000 });
   return p;
 };
 /** Le pilote de démonstration termine la course, sans attendre. */

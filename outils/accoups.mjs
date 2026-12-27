@@ -1,13 +1,13 @@
 // D'où viennent les à-coups ? Chaque image longue est datée, avec le temps passé dans le code du jeu et ce qui tournait à côté.
-//   npx vite build && node outils/accoups.mjs [sans|pendant|avant] [secondes=20] [tour=5]
+//   npm run build:essai && node outils/accoups.mjs [sans|pendant|avant] [secondes=20] [tour=5]
 //   sans : aucun son ; pendant : musique calculée pendant la course ; avant : musique prête, comme en jeu réel
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 
 const [mode = 'avant', duree = '20', tour = '5', circuit = ''] = process.argv.slice(2);
-const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
+const serveur = await preview({ build: { outDir: 'dist-essai' }, preview: { port: 0 }, logLevel: 'error' });
 const nav = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 120000,
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, protocolTimeout: 120000,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   defaultViewport: { width: 1920, height: 1080 },
 });

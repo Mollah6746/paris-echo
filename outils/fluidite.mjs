@@ -1,12 +1,12 @@
 // Conduite réelle en temps réel, version compilée : cadence, à-coups et leur cause.
-//   npm run build && node outils/fluidite.mjs [secondes] [qualite]
+//   npm run build:essai && node outils/fluidite.mjs [secondes] [qualite]
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 
 const [duree = '20', qualite = 'moyenne'] = process.argv.slice(2);
-const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
+const serveur = await preview({ build: { outDir: 'dist-essai' }, preview: { port: 0 }, logLevel: 'error' });
 const nav = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true,
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling'],
   defaultViewport: { width: 1920, height: 1080 },
 });

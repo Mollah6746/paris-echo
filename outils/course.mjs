@@ -1,12 +1,12 @@
 // Course complète en temps réel, version compilée : cadence de chaque tour, puis écran de fin et Rejouer.
-//   npm run build && node outils/course.mjs [auto|peloton] [qualite|adaptee] [premier tour] [circuit]    (peloton : les 4 échos restent à l'écran)
+//   npm run build:essai && node outils/course.mjs [auto|peloton] [qualite|adaptee] [premier tour] [circuit]    (peloton : les 4 échos restent à l'écran)
 import puppeteer from 'puppeteer-core';
 import { preview } from 'vite';
 
 const [mode = 'peloton', qualite = 'moyenne', premier = '1', circuit] = process.argv.slice(2);
-const serveur = await preview({ preview: { port: 0 }, logLevel: 'error' });
+const serveur = await preview({ build: { outDir: 'dist-essai' }, preview: { port: 0 }, logLevel: 'error' });
 const nav = await puppeteer.launch({
-  executablePath: process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, protocolTimeout: 400000,
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true, protocolTimeout: 400000,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--disable-background-timer-throttling', '--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   defaultViewport: { width: 1920, height: 1080 },
 });

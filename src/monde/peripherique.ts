@@ -163,7 +163,7 @@ const PANNEAUX: { t: string[]; g: 'voie' | 'led' | 'pub'; c?: [string, string] }
   { t: ['TUNNEL', 'DES ÉCHOS'], g: 'led' }, { t: ['TUNNEL', 'BLEU NUIT'], g: 'led' },
   { t: ['VOLTIGE', 'Des semelles qui décollent'], g: 'pub', c: ['#ff2a9d', '#3a0a5a'] }, { t: ['Luciole', 'La radio de la nuit'], g: 'pub', c: ['#19e3ff', '#062a5c'] },
   { t: ['KORALINE', 'Le soda qui pétille'], g: 'pub', c: ['#ff7a2e', '#5a0a2c'] }, { t: ['Ciné Comète', 'Séance de minuit'], g: 'pub', c: ['#ffa04a', '#23105a'] },
-  { t: ['LUNE DOUCE', 'Matelas de rêve'], g: 'pub', c: ['#8fb4ff', '#101c58'] }, { t: ['TURBULE', 'L’eau vive'], g: 'pub', c: ['#3dff7a', '#04383c'] },
+  { t: ['BONNE NUIT', 'La ville veille'], g: 'pub', c: ['#8fb4ff', '#101c58'] }, { t: ['TURBULE', 'L’eau vive'], g: 'pub', c: ['#3dff7a', '#04383c'] },
 ];
 function atlasPanneaux(anisotropie: number) {
   const c = document.createElement('canvas'), L = 512, H = 256;

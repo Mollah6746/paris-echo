@@ -1,4 +1,5 @@
 import { CONFIG, type Qualite } from './config';
+import { echouer } from './interface/chargement';
 import { calmer, CONFORT } from './coeur/confort';
 import { depuisAncre } from './course/partage';
 import { Clavier } from './interface/clavier';
@@ -19,19 +20,25 @@ const estQualite = (q: string | null): q is Qualite => !!q && Object.hasOwn(CONF
 
 const el = (id: string) => document.getElementById(id)!;
 
-function demarrer() {
-  const options = new URLSearchParams(location.search);
-  let dernier: string | null = options.get('circuit');
+export function demarrer() {
+  // Réglages par l'adresse, pilote automatique et compteur : pour les essais seulement, absents de la version en ligne
+  const options = new URLSearchParams(__ESSAI__ ? location.search : ''), pilote = __ESSAI__ && options.has('auto'), manuel = __ESSAI__ && options.has('manuel');
+  let dernier: string | null = __ESSAI__ ? options.get('circuit') : null;
   // Qualité : l'adresse d'abord, puis le choix du menu pause ; sinon elle s'adapte à la machine.
-  let choisie: string | null = options.get('qualite');
+  let choisie: string | null = __ESSAI__ ? options.get('qualite') : null;
   try { choisie ??= localStorage.getItem(CLE_QUALITE); } catch { /* stockage refusé */ }
   try { dernier ??= localStorage.getItem(CLE_CIRCUIT); } catch { /* stockage refusé */ }
   // Un téléphone commence plus léger ; s'il est à l'aise, la qualité remonte d'elle-même.
   const depart: Qualite = telephone() ? 'basse' : 'moyenne';
-  const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : depart, new Choix(!options.has('auto'), options), CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], options.has('auto'));
+  const jeu = new Jeu(el('jeu'), estQualite(choisie) ? choisie : depart, new Choix(!pilote, options), CIRCUITS.find((c) => c.cle === dernier) ?? CIRCUITS[0], pilote);
   const clavier = new Clavier(), tactile = new Tactile();
-  const compteur = options.has('ips') ? el('ips') : null;
-  if (compteur) compteur.hidden = false;
+  let compteur: HTMLElement | null = null;
+  if (__ESSAI__ && options.has('ips')) {
+    compteur = document.createElement('p');
+    compteur.id = 'ips';
+    compteur.style.cssText = 'position:absolute;top:14px;left:50%;translate:-50% 0;font-size:14px;background:#050918c4;padding:4px 10px';
+    el('jeu').append(compteur);
+  }
   let imagesPause = 0;
   const boutons = [...document.querySelectorAll<HTMLButtonElement>('#qualites button')];
   const montrerQualite = () => {
@@ -55,7 +62,7 @@ function demarrer() {
   }));
   let images = 0, depuis = performance.now();
   jeu.commandes = () => (tactile.actif ? tactile : clavier).lire();
-  jeu.demo.prudent = options.get('auto') === 'peloton';
+  if (__ESSAI__) jeu.demo.prudent = options.get('auto') === 'peloton';
 
   let enPause = false, precedent = performance.now(), conduite = 0;
   const pause = (oui: boolean) => {
@@ -178,26 +185,18 @@ function demarrer() {
     }
     jeu.dessiner(enPause ? 0 : dt);
     images++;
-    if (compteur && t - depuis > 500) {
+    if (__ESSAI__ && compteur && t - depuis > 500) {
       compteur.textContent = `${Math.round((images * 1000) / (t - depuis))} images/s, GPU ${jeu.rendu.tempsGpu.toFixed(1)} ms, définition ${Math.round(jeu.rendu.echelle * jeu.rendu.qualite.densitePixelsMax * 100)} %, qualité ${NOMS[jeu.qualite].toLowerCase()}`;
       images = 0; depuis = t;
     }
   };
   // ?tour=5 : la démonstration avance d'un trait jusqu'au tour voulu (mesures).
-  const vise = Number(options.get('tour'));
-  if (jeu.automatique && vise > 1) for (let i = 0; i < 60 * 300 && jeu.course.tour < vise; i++) jeu.mettreAJour(1 / 60);
+  if (__ESSAI__ && pilote) for (let i = 0, vise = Number(options.get('tour')); i < 60 * 300 && jeu.course.tour < vise; i++) jeu.mettreAJour(1 / 60);
   precedent = performance.now();
 
   // ?manuel : la boucle est pilotée par l'outil de captures.
-  if (options.has('manuel') || compteur) Object.assign(window, { jeu, photo });
-  if (!options.has('manuel')) jeu.rendu.gl.setAnimationLoop(image);
-}
-
-try {
-  demarrer();
-} catch (e) {
-  console.error(e);
-  const p = el('erreur');
-  p.hidden = false;
-  p.textContent = 'Le jeu n’a pas pu démarrer. Vérifiez que l’accélération graphique (WebGL) est activée dans votre navigateur.';
+  if (__ESSAI__ && (manuel || compteur)) Object.assign(window, { jeu: Object.assign(jeu, { avancer(s: number) { for (let i = 0; i < s * 60; i++) jeu.mettreAJour(1 / 60); } }), photo });
+  if (!manuel) jeu.rendu.gl.setAnimationLoop(image);
+  // La carte graphique a lâché (mémoire pleine, mise en veille) : on le dit au lieu de laisser une image figée
+  jeu.rendu.gl.domElement.addEventListener('webglcontextlost', () => { jeu.rendu.gl.setAnimationLoop(null); jeu.son.suspendre(true); echouer('interrompu'); });
 }

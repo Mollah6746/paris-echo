@@ -4,7 +4,6 @@ import { mkdirSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 
-const CHROME = process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 /** d : départ sur le circuit ; v : vitesse ; t : secondes simulées ; cmd : commandes ; cam/cible : repère voiture. */
 const VUES = {
   'arret': { d: -14, t: 1.2, cam: [3.5, 1.25, -5.9], cible: [-.75, .85, 1.2], champ: 50 },
@@ -55,7 +54,7 @@ mkdirSync('captures', { recursive: true });
 const serveur = await createServer({ server: { port: 0, hmr: false }, logLevel: 'error' });
 await serveur.listen();
 const navigateur = await puppeteer.launch({
-  executablePath: CHROME, headless: true,
+  ...(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: 'chrome' }), headless: true,
   args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'],
   defaultViewport: { width: 1920, height: 1080 },
 });

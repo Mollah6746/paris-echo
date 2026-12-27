@@ -7,11 +7,80 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Paris Écho</title>
+  <title>Paris Écho, la course de nuit contre vous-même</title>
+  <meta name="description" content="Cinq tours dans Paris, la nuit, après la pluie. À chaque tour, votre voiture du tour précédent revient courir contre vous. Jeu gratuit, sur ordinateur et téléphone." />
+  <link rel="canonical" href="__ADRESSE__" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Paris Écho" />
+  <meta property="og:locale" content="fr_FR" />
+  <meta property="og:url" content="__ADRESSE__" />
+  <meta property="og:title" content="Paris Écho" />
+  <meta property="og:description" content="Cinq tours de nuit dans Paris. Chaque tour bouclé revient courir contre vous. Jouez gratuitement, sans rien installer." />
+  <meta property="og:image" content="__ADRESSE__apercu.jpg" />
+  <meta property="og:image:type" content="image/jpeg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Une voiture aux néons cyan suit ses quatre échos lumineux le long de la Seine, la nuit" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="apple-touch-icon" href="./icone.png" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23060b1f'/%3E%3Cpath d='M7 22l5-12h4l-5 12z' fill='%2319e3ff'/%3E%3Cpath d='M16 22l5-12h4l-5 12z' fill='%23ff2a9d'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/src/interface/style.css" />
 </head>
 <body data-etape="titre">
+  <!-- Écran de chargement : autonome, il s'affiche avant tout téléchargement -->
+  <style>
+    #chargement { position: fixed; inset: 0; z-index: 9; display: grid; place-content: center; justify-items: center; gap: 34px; padding: 24px 24px 20vh; text-align: center; color: #eaf1ff; background: #060b1f linear-gradient(#050918, #060b1f 40%, #2b1a3c 84%); font: 500 18px/1.5 Bahnschrift, 'DIN Alternate', 'Avenir Next Condensed', 'Roboto Condensed', 'Segoe UI', sans-serif; transition: opacity .7s, visibility .7s; }
+    #chargement .ville { position: absolute; left: 0; bottom: 0; width: 100%; height: clamp(120px, 34vh, 300px); z-index: -1; }
+    #chargement.fini { pointer-events: none; opacity: 0; visibility: hidden; }
+    #chargement .nom { position: relative; font-size: clamp(54px, 11vw, 132px); line-height: 1; font-weight: 600; font-style: italic; letter-spacing: -.03em; white-space: nowrap; }
+    #chargement .nom span { position: relative; }
+    #chargement .nom i { position: absolute; left: 0; top: 0; color: var(--c); animation: echo 2.4s calc(var(--n) * .11s) cubic-bezier(.2, .8, .2, 1) infinite both; }
+    @keyframes echo { 0% { transform: none; opacity: 0; } 35%, 70% { transform: translate(calc(var(--n) * .028em), calc(var(--n) * -.05em)); opacity: 1; } 100% { transform: translate(calc(var(--n) * .075em), calc(var(--n) * -.05em)); opacity: 0; } }
+    #chargement .piste { width: min(420px, 72vw); height: 6px; transform: skewX(-24deg); background: #1a2752; overflow: hidden; }
+    #chargement .piste b { display: block; height: 100%; background: #19e3ff; transform: scaleX(.06); transform-origin: left; transition: transform 1s cubic-bezier(.2, .7, .3, 1); }
+    #chargement p { max-width: 46ch; color: #a3b1d4; }
+    #chargement .probleme { display: none; justify-items: center; gap: 14px; }
+    #chargement .probleme h2 { font-size: 30px; line-height: 1.15; font-weight: 600; font-style: italic; color: #eaf1ff; }
+    #chargement .probleme button { margin-top: 10px; font: inherit; font-weight: 600; color: #04101c; background: #19e3ff; border: 0; padding: 12px 30px; transform: skewX(-12deg); cursor: pointer; }
+    #chargement.erreur :is(.piste, .etat) { display: none; } #chargement.erreur .probleme { display: grid; }
+    #chargement.erreur .nom i { animation: none; transform: translate(calc(var(--n) * .028em), calc(var(--n) * -.05em)); }
+    @media (max-height: 500px) { #chargement { gap: 14px; padding: 18px 24px; } #chargement .nom { font-size: 58px; } #chargement p { max-width: 64ch; font-size: 16px; } #chargement .probleme { gap: 8px; } #chargement .probleme h2 { font-size: 24px; } }
+    @media (prefers-reduced-motion: reduce) { #chargement .nom i { animation: none; transform: translate(calc(var(--n) * .028em), calc(var(--n) * -.05em)); } }
+  </style>
+  <div id="chargement">
+    <svg class="ville" viewBox="0 0 1600 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs><linearGradient id="lisse" x2="0" y2="1"><stop stop-color="#ffb35a" stop-opacity=".5"/><stop offset="1" stop-color="#ffb35a" stop-opacity="0"/></linearGradient></defs>
+      <path fill="#0b1230" d="M0 150V96L9 78H39V69h9V78H121L130 96V96L139 78H163V69h9V78H231L240 96V110L249 92H285V83h9V92H381L390 110V88L399 70H429V61h9V70H511L520 88V102L529 84H559V75h9V84H641L650 102V102L659 84H695V75h9V84H791L800 102V96L809 78H833V69h9V78H901L910 96V96L919 78H955V69h9V78H1051L1060 96V88L1069 70H1105V61h9V70H1201L1210 88V88L1219 70H1249V61h9V70H1331L1340 88V88L1349 70H1373V61h9V70H1441L1450 88V96L1459 78H1495V69h9V78H1591L1600 96V150z"/><path fill="#ffb35a" d="M12 106h6v10h-6zM46 106h6v10h-6zM63 106h6v10h-6zM97 125h6v10h-6zM142 106h6v10h-6zM142 125h6v10h-6zM303 139h6v10h-6zM402 117h6v10h-6zM532 112h6v10h-6zM600 112h6v10h-6zM566 131h6v10h-6zM662 112h6v10h-6zM713 112h6v10h-6zM747 112h6v10h-6zM747 131h6v10h-6zM812 125h6v10h-6zM956 106h6v10h-6zM990 106h6v10h-6zM1007 106h6v10h-6zM1024 125h6v10h-6zM1089 98h6v10h-6zM1106 98h6v10h-6zM1157 98h6v10h-6zM1106 117h6v10h-6zM1123 117h6v10h-6zM1140 117h6v10h-6zM1239 98h6v10h-6zM1256 98h6v10h-6zM1352 98h6v10h-6zM1496 106h6v10h-6zM1564 106h6v10h-6zM1479 125h6v10h-6zM1530 125h6v10h-6zM1547 125h6v10h-6z"/>
+      <path fill="#04071a" d="M0 150H1600V300H0z"/>
+      <path fill="url(#lisse)" d="M300 156h16l8 120h-32zM742 156h12l8 126h-28zM1190 156h18l9 130h-36z"/>
+      <path fill="none" stroke="#19e3ff" stroke-width="3" d="M0 214L560 152"/><path fill="none" stroke="#ff2a9d" stroke-width="3" d="M1600 214L1040 152"/>
+    </svg>
+    <div class="nom" role="img" aria-label="Paris Écho"><i style="--n:4;--c:#3dff7a">Paris Écho</i><i style="--n:3;--c:#ffa02e">Paris Écho</i><i style="--n:2;--c:#ff2a9d">Paris Écho</i><i style="--n:1;--c:#ff1a1a">Paris Écho</i><span>Paris Écho</span></div>
+    <div class="piste"><b id="chargement-barre"></b></div>
+    <p class="etat" id="chargement-etat" role="status">Les rues s’allument</p>
+    <div class="probleme" role="alert"><h2 id="probleme-titre"></h2><p id="probleme-texte"></p><button id="probleme-bouton" type="button">Réessayer</button></div>
+    <noscript><p>Paris Écho a besoin de JavaScript. Activez-le dans les réglages de votre navigateur, puis rechargez la page.</p></noscript>
+  </div>
+  <script>
+    // Écrit pour les navigateurs anciens : ils ne savent pas lire le jeu, mais ils doivent pouvoir l'expliquer
+    (function () {
+      var ecran = document.getElementById('chargement');
+      window.signaler = function (titre, texte) {
+        document.getElementById('probleme-titre').textContent = titre;
+        document.getElementById('probleme-texte').textContent = texte;
+        ecran.className = 'erreur';
+      };
+      document.getElementById('probleme-bouton').onclick = function () { location.reload(); };
+      window.ancien = function () { window.signaler('Ce navigateur est trop ancien', 'Paris Écho a besoin d’une version récente de votre navigateur. Mettez-le à jour, ou ouvrez cette page sur un autre appareil.'); };
+      // Le jeu se signale dès qu'il est lu ; sinon, il n'a pas pu l'être
+      window.addEventListener('error', function (e) {
+        if (window.lu) return;
+        if (e.target && e.target.tagName === 'SCRIPT') window.signaler('Le jeu n’a pas pu être téléchargé', 'Vérifiez votre connexion, puis réessayez.');
+        else if (e.error instanceof SyntaxError) window.ancien();
+      }, true);
+    })();
+  </script>
+  <script nomodule>window.ancien();</script>
   <main id="jeu">
     <div id="tableau">
       <div id="course">
@@ -41,7 +110,6 @@
       <button type="button" tabindex="-1" data-action="nitro" id="nitro-doigt"><span>Nitro</span></button>
       <button type="button" id="bouton-pause" aria-label="Pause"></button>
     </div>
-    <p id="ips" hidden></p>
     <div id="lueur"></div>
     <div id="voile"></div>
     <section id="titre">
@@ -140,8 +208,7 @@
       <p id="stats-vide">Aucune course terminée pour l’instant. Bouclez cinq tours, vos temps s’afficheront ici.</p>
       <div id="stats-contenu"><dl id="stats-totaux"></dl><h2>Vos courses</h2><div id="stats-courses"></div></div>
     </dialog>
-    <p id="erreur" hidden></p>
   </main>
-  <script type="module" src="/src/main.ts"></script>
+  <script type="module" src="/src/entree.ts"></script>
 </body>
 </html>

@@ -83,7 +83,7 @@ export function humidite(x: number, z: number) {
 const NEON = { ambre: '#ffb45e', cyan: '#3fe6ff', magenta: '#ff4fb0' };
 /** Commerces inventés. `genre` choisit l'intérieur : 0 café, 1 étagères, 2 cinéma. */
 export const COMMERCES = [
-  { nom: 'Café Lumen', teinte: 'ambre', genre: 0, police: 'italic 700 74px Georgia, serif' },
+  { nom: 'Café du Halo', teinte: 'ambre', genre: 0, police: 'italic 700 74px Georgia, serif' },
   { nom: 'Boulangerie Minuit', teinte: 'ambre', genre: 1, police: '700 54px Georgia, serif' },
   { nom: 'CINÉMA MIRADOR', teinte: 'magenta', genre: 2, police: '700 62px Bahnschrift, Arial Narrow, sans-serif' },
   { nom: 'Bar Azur', teinte: 'cyan', genre: 0, police: 'italic 700 80px Georgia, serif' },

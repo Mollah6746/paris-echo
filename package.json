@@ -1,15 +1,17 @@
 {
   "name": "paris-echo",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Paris Écho, course arcade 3D de nuit dans le navigateur",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:essai": "vite build --mode essai",
     "preview": "vite preview",
     "test": "node outils/tests.mjs",
-    "captures": "node outils/captures.mjs"
+    "captures": "node outils/captures.mjs",
+    "livraison": "npm run build && npm run build:essai && node outils/livraison.mjs"
   },
   "dependencies": {
     "three": "^0.188.0"
@@ -20,5 +22,8 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12"
   }
 }

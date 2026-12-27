@@ -35,6 +35,8 @@ import { Voiture, type Tenue } from './voiture/voiture';
 
 /** La pluie tombe droit devant une caméra posée. */
 const IMMOBILE = { vitesse: 0, trajectoire: 0 };
+/** Ligne d'arrivée franchie : la voiture file droit pendant le court ralenti. */
+const LANCEE: Commandes = { ...COMMANDES_NEUTRES, gaz: 1 };
 
 /** Étapes du jeu, dans l'ordre. « resultats » : l'écran de fin, devant le replay qui tourne en boucle. */
 export type Etape = 'titre' | 'garage' | 'intro' | 'decompte' | 'course' | 'arrivee' | 'replay' | 'resultats';
@@ -76,6 +78,7 @@ export class Jeu {
   private readonly ciel: Group;
   records!: Records;
   course!: Course;
+  /** Pilote automatique des essais ; absent de la version en ligne. */
   demo!: PiloteDemo;
   /** Circuits déjà construits : y revenir est immédiat. */
   private readonly decors = new Map<string, Decor>();
@@ -244,8 +247,7 @@ export class Jeu {
     this.records = new Records(d.cle, !this.demonstration);
     this.course = new Course(this.piste, this.records);
     const prudent = this.demo?.prudent ?? false;
-    this.demo = new PiloteDemo(this.piste, this.course);
-    this.demo.prudent = prudent;
+    if (__ESSAI__) { this.demo = new PiloteDemo(this.piste, this.course); this.demo.prudent = prudent; }
     this.affichage = new Affichage(this.course, this.records, this.piste);
     this.recommencer();
     this.prechauffer();
@@ -386,7 +388,7 @@ export class Jeu {
     while (this.cumul >= pas) {
       this.cumul -= pas;
       this.memoriser();
-      const c = this.automatique || this.course.phase === 'fin' ? this.demo.piloter(v) : this.commandes();
+      const c = __ESSAI__ && this.automatique ? this.demo.piloter(v) : this.course.phase === 'fin' ? LANCEE : this.commandes();
       this.gaz = c.gaz > 0;
       v.avancer(pas, c);
       this.course.avancer(pas, v);
@@ -512,7 +514,4 @@ export class Jeu {
   }
 
   dessiner(dt: number) { this.rendu.dessiner(dt, this.etape === 'garage' ? 0 : this.flou * (this.piste.definition.rapide ? CONFIG.camera.rapide.flou : 1) * (borner((this.vehicule.vitesse - 30) / 50, 0, 1) + (this.vehicule.nitroActive ? .5 : 0))); }
-
-  /** Avance de s secondes à 60 images/s sans dessiner (captures reproductibles). */
-  avancer(s: number) { for (let i = 0; i < s * 60; i++) this.mettreAJour(1 / 60); }
 }
