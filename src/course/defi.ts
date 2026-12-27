@@ -32,7 +32,8 @@ function tirer<T>(liste: readonly T[], n: number, graine: number): T {
 
 export function defiDuJour(jour = cleJour()): Defi {
   const n = numero(jour), circuit = tirer(CIRCUITS.filter((c) => !c.defiDepuis || jour >= c.defiDepuis), n, 11), genre = tirer(GENRES, n, 23);
-  const paliers = CONFIG.defi.objectifs[genre].paliers as Record<string, readonly number[]> | readonly number[];
+  const { anciens } = CONFIG.defi;
+  const paliers = (genre === 'frolements' && jour <= anciens.dernierJour ? anciens.frolements : CONFIG.defi.objectifs[genre].paliers) as Record<string, readonly number[]> | readonly number[];
   return { jour, circuit, voiture: tirer(VOITURES, n, 37), genre, paliers: Array.isArray(paliers) ? paliers : (paliers as Record<string, readonly number[]>)[circuit.cle] };
 }
 

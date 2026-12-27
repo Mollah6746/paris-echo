@@ -74,6 +74,7 @@ for (const [profil, P] of Object.entries(PROFILS)) for (const d of CIRCUITS.filt
   const piste = new Piste(d), bilan = { chocs: [], glissements: 0, jeux: [], ecarts: [] }, l = Array.from({ length: Number(nombre) }, (_, i) => courir(piste, 1000 + i * 77, bilan, P));
   const f = moyenne(l.map((x) => x.frolements)), k = moyenne(l.map((x) => x.chocs));
   console.log(`${profil.padEnd(9)}${d.nom.padEnd(16)} ${l.length} courses de ${moyenne(l.map((x) => x.total)).toFixed(0)} s : ${f.toFixed(1)} frôlements, ${k.toFixed(1)} collisions, ${(bilan.glissements / l.length).toFixed(1)} frottements | courses avec au moins autant de frôlements que de collisions : ${part(l, (x) => x.frolements >= x.chocs)}`);
+  console.log(`   courses avec au moins n frôlements : ${Array.from({ length: 16 }, (_, i) => `${i + 1} ${part(l, (x) => x.frolements > i)}`).join(', ')}`);
   const C = bilan.chocs;
   console.log(`   collisions : perte ${(moyenne(C.map((x) => x.perte)) * 3.6).toFixed(0)} km/h ; moins de 3 s après la précédente ${part(C, (x) => x.suite)} ; écho âgé de moins de 6 s ${part(C, (x) => x.age < 6)} ; autre écho à moins de 14 m ${part(C, (x) => x.voisins)} ; vu depuis moins de 1 s ${part(C, (x) => x.preavis < 1)} ; par l'arrière ${part(C, (x) => x.derriere)} ; de flanc ${part(C, (x) => x.cote)}`);
   console.log(`   dépassements : ${(bilan.jeux.length / l.length).toFixed(1)} par course, dont jeu mini < 0 : ${part(bilan.jeux, (x) => x < 0)}, 0 à 1,95 m : ${part(bilan.jeux, (x) => x >= 0 && x < 1.95)}, 1,95 à 3 m : ${part(bilan.jeux, (x) => x >= 1.95 && x < 3)}`);

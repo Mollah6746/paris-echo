@@ -263,10 +263,12 @@ export const CONFIG = {
   defi: {
     cle: 'paris-echo:defi',
     joursGardes: 400,
+    /** Paliers des défis d'avant les frôlements plus faciles, jusqu'à ce jour compris. */
+    anciens: { dernierJour: '2026-12-27', frolements: [3, 6, 10] },
     objectifs: {
       temps: { titre: 'Course à finir en moins de', paliers: { 'Piste d’essai': [165, 150, 140], montmartre: [170, 153, 142], peripherique: [235, 214, 201], 'tour-eiffel': [225, 206, 193] } },
       tour: { titre: 'Un tour en moins de', paliers: { 'Piste d’essai': [31, 28.6, 27.4], montmartre: [31.5, 29.2, 27.8], peripherique: [44, 40.5, 38.5], 'tour-eiffel': [43, 40, 38.2] } },
-      frolements: { titre: 'Frôlements à réussir', paliers: [3, 6, 10] },
+      frolements: { titre: 'Frôlements à réussir', paliers: { 'Piste d’essai': [4, 8, 12], montmartre: [4, 8, 12], peripherique: [6, 11, 15], 'tour-eiffel': [5, 10, 16] } },
       serie: { titre: 'Frôlements à enchaîner', paliers: [2, 3, 4] },
       drift: { titre: 'Temps à passer en drift', paliers: { 'Piste d’essai': [40, 55, 70], montmartre: [55, 72, 90], peripherique: [16, 24, 34], 'tour-eiffel': [22, 31, 40] } },
     },

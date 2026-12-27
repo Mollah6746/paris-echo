@@ -25,6 +25,13 @@ describe('défi du jour', () => {
   it('a trois paliers de plus en plus durs', () => {
     for (const d of an) { expect(d.paliers).toHaveLength(3); const s = chronometre(d.genre) ? -1 : 1; expect((d.paliers[1] - d.paliers[0]) * s).toBeGreaterThan(0); expect((d.paliers[2] - d.paliers[1]) * s).toBeGreaterThan(0); }
   });
+  it('relève les paliers des frôlements à partir du 28 décembre 2026, sans toucher aux jours d’avant', () => {
+    expect(defiDuJour('2026-12-27')).toMatchObject({ genre: 'frolements', paliers: [3, 6, 10], voiture: 'sillage', circuit: { cle: 'montmartre' } });
+    for (let n = 0; n < 60; n++) { const j = new Date(Date.UTC(2026, 10, 1 + n)).toISOString().slice(0, 10), d = defiDuJour(j); if (d.genre === 'frolements') expect(d.paliers[0] > 3).toBe(j >= '2026-12-28'); }
+    const f = an.filter((d) => d.genre === 'frolements');
+    expect(new Set(f.map((d) => d.circuit.cle)).size).toBe(4);
+    for (const d of f) expect(d.paliers.every((p, i) => p > [3, 6, 10][i])).toBe(true);
+  });
   it('donne les médailles aux bons seuils', () => {
     const t = { ...an[0], genre: 'temps' as Genre, paliers: [165, 150, 140] }, f = { ...an[0], genre: 'frolements' as Genre, paliers: [3, 6, 10] };
     expect([null, 166, 165, 150, 139].map((v) => rang(t, v))).toEqual([0, 0, 1, 2, 3]);
